@@ -1,7 +1,11 @@
 /**
- * Plugin entry point: wires settings, the shared ACP connection, the
- * sidebar chat view, and (stubbed) inline commands together. See ADR 0001
- * for the overall architecture and its open follow-ups.
+ * Plugin entry point: wires settings, the shared ACP connection and the sidebar
+ * chat view together.
+ *
+ * Inline editor interaction is deliberately absent, not stubbed: DECISIONS.md
+ * 2026-11-29 #6 scoped this milestone to the sidebar and deleted the command
+ * that used to log "not implemented". See ADR 0001 for why the same connection
+ * manager is the right thing for inline commands to reuse later.
  */
 import { Plugin, type WorkspaceLeaf } from "obsidian";
 import { defaultSettings, type AgentPluginSettings, type AgentProcessConfig } from "@obsidian-agent/shared";
@@ -26,18 +30,6 @@ export default class ObsidianAgentPlugin extends Plugin {
       callback: () => this.activateChatView(),
     });
 
-    // TODO: inline editor command(s) — see ADR 0001 open follow-ups. The
-    // sidebar chat view proves the ACP send/receive loop first; inline
-    // interaction reuses the same AgentConnectionManager once that is
-    // settled, rather than opening a second connection.
-    this.addCommand({
-      id: "agent-inline-placeholder",
-      name: "Agent: inline interaction (not yet implemented)",
-      callback: () => {
-        console.warn("[obsidian-agent] Inline interaction is not implemented yet.");
-      },
-    });
-
     this.addSettingTab(new AgentSettingsTab(this.app, this));
 
     await this.connectActiveAgent();
@@ -51,7 +43,13 @@ export default class ObsidianAgentPlugin extends Plugin {
     const config = this.settings.agents.find(
       (agent: AgentProcessConfig) => agent.id === this.settings.activeAgentId,
     );
-    if (!config) return;
+    if (!config) {
+      // No active agent is not "keep the old one": deleting the active agent or
+      // clearing the selection must leave nothing running, or the plugin keeps
+      // a connection whose config it no longer knows about.
+      await this.connectionManager.disconnect();
+      return;
+    }
     const vaultPath = (this.app.vault.adapter as { basePath?: string }).basePath ?? "";
     try {
       await this.connectionManager.connect(config, vaultPath);

@@ -142,7 +142,7 @@ async function replay(seam, schedule) {
   seam.resetSeam();
   const manager = new seam.AgentConnectionManager();
 
-  const state = { seq: 0, lastIntent: null, lastIntentKey: null, cachedSession: null };
+  const state = { seq: 0, lastIntent: null, lastIntentKey: null, lastIntentVault: null, cachedSession: null };
   const trace = [];
 
   /**
@@ -182,13 +182,16 @@ async function replay(seam, schedule) {
         const key = action.key;
         // main.ts wraps connect() in try/catch and only logs; mirror that so a
         // rejected connect is a modelled outcome, not a crashed checker.
-        void manager.connect(CONFIGS[key], "/vault").catch(() => undefined);
+        const vault = action.vault ?? "/vault";
+        void manager.connect(CONFIGS[key], vault).catch(() => undefined);
         await flush();
         const childIndex = seam.children.length > childCountBefore ? seam.children.length - 1 : -1;
         state.lastIntent = "connect";
         state.lastIntentKey = key;
+        state.lastIntentVault = vault;
         const described =
-          key === "SAME" ? "same config as the connected agent" : `command=${CONFIGS[key].command}`;
+          (key === "SAME" ? "same config as the connected agent" : `command=${CONFIGS[key].command}`) +
+          (vault === "/vault" ? "" : `, vault=${vault}`);
         trace.push(
           childIndex >= 0
             ? `connect(${described}) → child #${childIndex} spawned, handshake in flight`
@@ -347,6 +350,13 @@ async function replay(seam, schedule) {
   if (settled && state.lastIntent === "connect" && live.length === 1) {
     const requested = CONFIGS[state.lastIntentKey];
     const owner = live[0];
+    if (state.lastIntentVault !== owner.vaultPath) {
+      return violation(
+        "connected-to-wrong-vault",
+        `the last connect() asked for vault=${state.lastIntentVault}, but the connected agent is child #${owner.index} spawned for vault=${owner.vaultPath}`,
+        "the vault is the agent's working directory when the config sets no cwd; keeping the old process means the agent still works in the previous vault",
+      );
+    }
     const matches =
       owner.config.command === requested.command &&
       owner.config.args.join(" ") === requested.args.join(" ");
@@ -376,13 +386,18 @@ const BASE_ACTIONS = [
   { kind: "connect", key: "A" },
   { kind: "connect", key: "A2" },
   { kind: "connect", key: "SAME" },
+  // Same config, different vault: connectToAgent() falls back to vaultPath for
+  // cwd when config.cwd is unset, so this must reconnect too (ADR 0003, M8).
+  { kind: "connect", key: "SAME", vault: "/other-vault" },
   { kind: "disconnect" },
   { kind: "ensureSession" },
   { kind: "prompt" },
 ];
 
 const label = (action) =>
-  action.kind === "connect" ? `connect:${action.key}` : `${action.kind}:${action.childIndex ?? ""}`;
+  action.kind === "connect"
+    ? `connect:${action.key}${action.vault ? `@${action.vault}` : ""}`
+    : `${action.kind}:${action.childIndex ?? ""}`;
 
 async function search(seam) {
   const findings = new Map(); // rule -> shortest violating trace

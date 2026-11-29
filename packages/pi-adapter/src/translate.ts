@@ -412,6 +412,11 @@ function diffContent(
   known: ToolCallState,
   result: { details?: { patch?: unknown } } | undefined,
 ): acp.ToolCallContent | null {
+  // Only file-mutating tools produce a diff. A read also carries a `path`, and
+  // reporting one as an affected file would claim a change that never happened
+  // (observed in real Obsidian 2026-11-29: `read notes.md` rendered as
+  // "modify …" with no patch).
+  if (known.name !== "edit" && known.name !== "write") return null;
   if (!known.path) return null;
   const patch = result?.details?.patch;
   const changes: acp.DiffChange[] = known.name === "write" && !known.existedBefore

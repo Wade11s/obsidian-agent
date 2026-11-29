@@ -133,6 +133,30 @@ export class PluginSettingTab {
   }
 }
 
+/**
+ * Just enough of `Modal` for PermissionModal: title/content elements, open()
+ * calling onOpen(), close() calling onClose(). The real Obsidian modal also
+ * handles Escape and background clicks; onClose() is the shared path for all of
+ * them, which is the behaviour the plugin depends on (dismiss = cancelled).
+ */
+export class Modal {
+  constructor(app) {
+    this.app = app;
+    this.titleEl = new FakeElement("h2");
+    this.contentEl = new FakeElement("div");
+    this.isOpen = false;
+  }
+  open() {
+    this.isOpen = true;
+    this.onOpen?.();
+  }
+  close() {
+    if (!this.isOpen) return;
+    this.isOpen = false;
+    this.onClose?.();
+  }
+}
+
 export class Setting {
   constructor(containerEl) {
     this.containerEl = containerEl;

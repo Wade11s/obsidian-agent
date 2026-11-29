@@ -1,8 +1,8 @@
 /**
  * ACP v2 Client wrapper used by the plugin. This is the ONLY file in the
  * plugin that talks ACP wire-protocol method names directly — everything
- * else (chat-view.ts, inline.ts, main.ts) goes through the typed methods
- * below, so swapping or upgrading the SDK touches only this file.
+ * else (chat-view.ts, main.ts) goes through the typed methods below, so
+ * swapping or upgrading the SDK touches only this file.
  *
  * Agent-agnostic by design: this class knows nothing about Pi. It spawns
  * whatever command `AgentProcessConfig` names and speaks ACP v2 to it over
@@ -10,6 +10,7 @@
  * which is itself just one such spawnable command.
  */
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
+import { Readable, Writable } from "node:stream";
 import * as acp from "@agentclientprotocol/sdk/experimental/v2";
 import type { AgentProcessConfig } from "@obsidian-agent/shared";
 
@@ -21,10 +22,10 @@ export interface AgentUpdateEvent {
 export type AgentUpdateListener = (event: AgentUpdateEvent) => void;
 
 /**
- * Permission-request handler. Returning a `RequestPermissionOutcome` lets
- * the UI layer (a modal, today unimplemented — see ui/permission-modal.ts
- * TODO) decide how the user answers. The default in `connectToAgent()`
- * rejects everything so an unwired UI fails closed, not open.
+ * Permission-request handler. Returning a `RequestPermissionResponse` lets the
+ * UI layer (the modal in ui/permission-modal.ts) decide how the user answers.
+ * With no handler registered this file answers `cancelled`: an unwired UI must
+ * fail closed.
  */
 export type PermissionRequestHandler = (
   request: acp.RequestPermissionRequest,
@@ -47,15 +48,18 @@ export interface ConnectOptions {
   onExit?: (code: number | null, signal: NodeJS.Signals | null) => void;
 }
 
+/** How long one `session/close` may take before the plugin stops waiting for it. */
+const CLOSE_SESSION_TIMEOUT_MS = 5_000;
+/** How long the agent process may live after its sessions are closed. */
+const ADAPTER_EXIT_TIMEOUT_MS = 3_000;
+
 /**
  * Spawns one ACP v2 agent process and returns a connected handle.
  *
- * TODO: `ctx.params` / `ctx.agent` client-handler-context field names below
- * are inferred by symmetry with the agent-side context shape documented in
- * the SDK's `bindings.d.ts` (`ClientHandlerContext.agent: ClientContext`,
- * `ClientRequestContext<Params>` carrying `params`) — not yet exercised
- * against a live connection. Re-check on first real run against a spawned
- * agent.
+ * The context field names used here (`ctx.params`, `ctx.agent`) are the
+ * shape the SDK declares: `ClientHandlerContext` is
+ * `{ method, params, signal, agent: ClientContext }` (bindings.d.ts lines
+ * 638-657), exercised by the conformance run's real ACP client.
  */
 export async function connectToAgent(options: ConnectOptions): Promise<AcpConnectionHandle> {
   const { config, vaultPath, onUpdate, onPermissionRequest, onExit } = options;
@@ -68,7 +72,8 @@ export async function connectToAgent(options: ConnectOptions): Promise<AcpConnec
 
   child.stderr.setEncoding("utf8");
   child.stderr.on("data", (chunk: string) => {
-    // TODO: route to a plugin-level log/notice surface instead of console.
+    // Obsidian routes console output to the developer console; a plugin-level
+    // log surface is not part of the MVP.
     console.warn(`[obsidian-agent:${config.id}] ${chunk}`);
   });
 
@@ -84,15 +89,12 @@ export async function connectToAgent(options: ConnectOptions): Promise<AcpConnec
   clientApp.onRequest(acp.methods.client.session.requestPermission, async (ctx) => {
     const params = ctx.params as acp.RequestPermissionRequest;
     if (onPermissionRequest) return onPermissionRequest(params);
-    // Fail closed: no UI wired yet means no permission is granted.
-    return { outcome: { outcome: "cancelled" } } as acp.RequestPermissionResponse;
+    // Fail closed: no UI wired means no permission is granted.
+    return { outcome: { outcome: "cancelled" } } satisfies acp.RequestPermissionResponse;
   });
 
   // Child's stdout is OUR readable, child's stdin is OUR writable.
-  const stream = acp.ndJsonStream(
-    nodeWritableToWeb(child.stdin),
-    nodeReadableToWeb(child.stdout),
-  );
+  const stream = acp.ndJsonStream(nodeWritableToWeb(child.stdin), nodeReadableToWeb(child.stdout));
 
   const connection = clientApp.connect(stream);
   // ACP v2's Client does NOT send `initialize` automatically — it must be
@@ -107,16 +109,14 @@ export async function connectToAgent(options: ConnectOptions): Promise<AcpConnec
   });
   await connection.initialized;
 
-  const sessions = new Map<string, true>();
+  const sessions = new Set<string>();
 
   return {
     connection,
     child,
     async newSession(cwd: string) {
-      const response = await connection.agent.request(acp.methods.agent.session.new, {
-        cwd,
-      });
-      sessions.set(response.sessionId, true);
+      const response = await connection.agent.request(acp.methods.agent.session.new, { cwd });
+      sessions.add(response.sessionId);
       return response;
     },
     async prompt(sessionId: string, blocks: acp.ContentBlock[]) {
@@ -128,15 +128,68 @@ export async function connectToAgent(options: ConnectOptions): Promise<AcpConnec
     async cancel(sessionId: string) {
       // `session/cancel` is a notification (fire-and-forget): the agent
       // reports the actual stop via a later `session/update`, not a
-      // response to this call. See pi-adapter/src/index.ts for the
-      // matching `onNotification` side.
+      // response to this call.
       await connection.agent.notify(acp.methods.agent.session.cancel, { sessionId });
     },
     async close() {
+      // Closing the ACP session is what lets the agent stop its own child
+      // process. Killing the agent first would orphan that child: the agent
+      // never sees its sessions end.
+      await Promise.all(
+        [...sessions].map(async (sessionId) => {
+          try {
+            await withTimeout(
+              connection.agent.request(acp.methods.agent.session.close, { sessionId }),
+              CLOSE_SESSION_TIMEOUT_MS,
+            );
+          } catch (error) {
+            console.warn(`[obsidian-agent:${config.id}] session/close failed for ${sessionId}:`, error);
+          }
+        }),
+      );
+      sessions.clear();
+
       connection.close();
-      child.kill();
+      if (child.exitCode === null && child.signalCode === null) {
+        child.kill();
+        const exited = await waitForExit(child, ADAPTER_EXIT_TIMEOUT_MS);
+        // The agent is supposed to stop its pi children itself; if it is not
+        // exiting, at least do not leave it running.
+        if (!exited) child.kill("SIGKILL");
+      }
     },
   };
+}
+
+function withTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`timed out after ${timeoutMs}ms`)), timeoutMs);
+    promise.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (error) => {
+        clearTimeout(timer);
+        reject(error);
+      },
+    );
+  });
+}
+
+function waitForExit(child: ChildProcessWithoutNullStreams, timeoutMs: number): Promise<boolean> {
+  if (child.exitCode !== null || child.signalCode !== null) return Promise.resolve(true);
+  return new Promise<boolean>((resolve) => {
+    const timer = setTimeout(() => {
+      child.off("exit", onExit);
+      resolve(false);
+    }, timeoutMs);
+    const onExit = () => {
+      clearTimeout(timer);
+      resolve(true);
+    };
+    child.once("exit", onExit);
+  });
 }
 
 // --- Node <-> Web stream adapters -----------------------------------------
@@ -145,12 +198,10 @@ export async function connectToAgent(options: ConnectOptions): Promise<AcpConnec
 // `Writable.toWeb`/`Readable.toWeb` for this; kept as local wrappers so the
 // rest of this file reads in terms of "the agent's stdio", not Node stream
 // plumbing.
-import { Readable, Writable } from "node:stream";
-
 function nodeWritableToWeb(writable: NodeJS.WritableStream): WritableStream<Uint8Array> {
-  return Writable.toWeb(writable as import("node:stream").Writable) as WritableStream<Uint8Array>;
+  return Writable.toWeb(writable as Writable) as WritableStream<Uint8Array>;
 }
 
 function nodeReadableToWeb(readable: NodeJS.ReadableStream): ReadableStream<Uint8Array> {
-  return Readable.toWeb(readable as import("node:stream").Readable) as ReadableStream<Uint8Array>;
+  return Readable.toWeb(readable as Readable) as ReadableStream<Uint8Array>;
 }

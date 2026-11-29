@@ -1,8 +1,8 @@
 {
   "subject": "packages/plugin/src/acp/connection-manager.ts",
-  "subjectSha256": "9b9c8a514c8fbb21188857cd2308589d251ad19be56d6fd06e6b3d4dd945314f",
-  "gitCommit": null,
+  "subjectSha256": "66a0f846192b4d68c2dfa547dbab67aae001ef0a7a4b3be303cdfe6c74b8a1a1",
+  "gitCommit": "2bb36e3ca7f5518fa11071735b02e42850521d55",
   "maxDepth": 6,
-  "confirmed": "2026-11-29T10:40:24.495Z",
-  "findingsAtConfirmation": 5
+  "confirmed": "2026-11-29T11:45:06.213Z",
+  "findingsAtConfirmation": 0
 }

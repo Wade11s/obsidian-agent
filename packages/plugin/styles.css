@@ -60,3 +60,90 @@
   background: var(--background-modifier-error);
   color: var(--text-on-accent);
 }
+
+/* --- tool calls and diffs ------------------------------------------------ */
+
+.obsidian-agent-tool-call {
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-m);
+  background: var(--background-secondary);
+  overflow: hidden;
+}
+
+.obsidian-agent-tool-call-header {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 8px;
+  font-size: var(--font-ui-smaller);
+  border-bottom: 1px solid var(--background-modifier-border);
+}
+
+.obsidian-agent-tool-call-title {
+  font-weight: var(--font-medium);
+  overflow-wrap: anywhere;
+}
+
+.obsidian-agent-tool-call-status {
+  color: var(--text-muted);
+  flex: none;
+  text-transform: lowercase;
+}
+
+.obsidian-agent-tool-call-content {
+  padding: 4px 8px;
+}
+
+.obsidian-agent-diff-path {
+  font-size: var(--font-ui-smaller);
+  color: var(--text-muted);
+  margin-bottom: 4px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.obsidian-agent-diff {
+  margin: 0;
+  max-height: 18em;
+  overflow: auto;
+  font-family: var(--font-monospace);
+  font-size: var(--font-ui-smaller);
+  white-space: pre;
+}
+
+.obsidian-agent-diff-add {
+  color: var(--text-success);
+  display: block;
+}
+
+.obsidian-agent-diff-del {
+  color: var(--text-error);
+  display: block;
+}
+
+.obsidian-agent-diff-context {
+  color: var(--text-muted);
+  display: block;
+}
+
+.obsidian-agent-diff-empty,
+.obsidian-agent-tool-output {
+  font-size: var(--font-ui-smaller);
+  color: var(--text-muted);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* --- permission modal ---------------------------------------------------- */
+
+.obsidian-agent-permission-modal .obsidian-agent-permission-subject {
+  font-weight: var(--font-medium);
+}
+
+.obsidian-agent-permission-modal .obsidian-agent-permission-input {
+  max-height: 12em;
+  overflow: auto;
+  font-size: var(--font-ui-smaller);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

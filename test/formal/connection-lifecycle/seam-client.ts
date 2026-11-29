@@ -36,6 +36,17 @@ export interface AgentUpdateEvent {
 
 export type AgentUpdateListener = (event: AgentUpdateEvent) => void;
 
+/**
+ * Structural stand-in for client.ts's `PermissionRequestHandler`.
+ *
+ * Mirrored so the real connection-manager.ts compiles against this seam, but
+ * deliberately inert: the lifecycle property is about which process the manager
+ * owns, and a permission question never spawns, keeps, or replaces one. The
+ * verifier's schedule alphabet therefore does not include it (see the skill's
+ * covered-surface list).
+ */
+export type PermissionRequestHandler = (request: unknown) => Promise<unknown>;
+
 /** Structural stand-in for the handles `client.ts` returns. */
 export interface AcpConnectionHandle {
   newSession(cwd: string): Promise<{ sessionId: string }>;
@@ -48,6 +59,7 @@ export interface ConnectOptions {
   config: AgentProcessConfig;
   vaultPath: string;
   onUpdate: AgentUpdateListener;
+  onPermissionRequest?: PermissionRequestHandler;
   onExit?: (code: number | null, signal: NodeJS.Signals | null) => void;
 }
 
@@ -55,6 +67,8 @@ export interface ConnectOptions {
 export interface SpawnedChild {
   readonly index: number;
   readonly config: AgentProcessConfig;
+  /** The vault path passed to `connectToAgent` (real: cwd fallback when config.cwd is unset). */
+  readonly vaultPath: string;
   /** `connectToAgent()` has resolved: the handle is (about to be) installed. */
   installed: boolean;
   /** The manager called `handle.close()` (real: the child was killed). */
@@ -81,6 +95,7 @@ export function connectToAgent(options: ConnectOptions): Promise<AcpConnectionHa
   const child: SpawnedChild = {
     index,
     config: options.config,
+    vaultPath: options.vaultPath,
     installed: false,
     closed: false,
     exitFired: false,

@@ -108,3 +108,54 @@ pinned cheap model (#9) — i.e. the smaller, more observable option in each cas
 `git_patch`; a user asking "where did my file content go" after a `write` (#2);
 a real resume request from the owner (#3); the modal losing the tool context it
 is asking about (#4).
+
+---
+
+## 2026-11-29 — Five forks the real runtime settled by itself
+
+These were not put to Jev: each had a measurement available, and a measurement
+outranks a decision model (protocol step 1). Recorded with the observation that
+decided it, because every one of them contradicts an assumption that looked
+reasonable in code.
+
+**1. Where the adapter is installed for dogfooding — `~/.local/lib/obsidian-agent-adapter`.**
+Fork: install outside the protected folders, vs install from the repo under
+`~/Desktop` and grant Obsidian Desktop access. Observation: with the adapter on
+the Desktop, Obsidian spawned it, it never answered `initialize`, `child.stdout`
+produced zero bytes, `/bin/echo` and another `node -e` child both worked, and
+`sample(1)` showed Node's main thread parked in `uv_fs_open` while loading the
+adapter's own module. The visible cause was the macOS TCC prompt "Obsidian.app
+would like to access files in your Desktop folder". Decision: install outside
+protected folders (`scripts/install-adapter.sh`); granting Desktop access is the
+owner's privacy call, not ours. Would overturn it: an owner who prefers the repo
+in place and grants the permission.
+
+**2. The permission modal needs a gate extension — yes, ship one in the dogfood
+vault.** Fork: assume pi asks for approval, vs configure a gate. Observation: the
+first real run made a file edit and the plugin never saw a permission request;
+pi does not ask on its own. Decision: the dogfood vault ships
+`test/capture/extensions/permission-gate.ts` and its agent args pass `-e`, and
+the README states the requirement. Auto-approve was rejected for the same reason
+the Jev answer (#4) rejected it: it makes an unasked permission look like an
+approved one.
+
+**3. Diff content is emitted only by `edit` and `write`.** Fork: any tool call
+with a `path` reports a diff, vs only mutating tools. Observation: in the real
+transcript, `read notes.md` rendered as `modify /…/notes.md` with no patch — a
+claim that the file changed. Decision: mutating tools only. Would overturn it: a
+future tool that mutates files and should render a diff (add it explicitly).
+
+**4. Idle after cancel comes from `agent_settled(aborted:true)`, not from
+`cancel()`.** Observation: the captured abort transcript orders the `abort`
+response *after* `agent_settled`, and ADR 0004 already said abort answers once
+the session is idle. Decision: emit no synthetic idle; delete the 5 s grace
+window. Would overturn it: a transcript where pi streams deltas after a
+successful abort response.
+
+**5. Obsidian quitting is a clean shutdown; a force-kill during a pre-event-loop
+hang is not.** Observation: quitting with a live session left neither the adapter
+nor the pi child (`ps`), because the adapter stops every session when its stdin
+closes. Earlier, force-killing Obsidian while the adapter was stuck in TCC left
+the adapter process behind, because nothing in it could run. Decision: keep the
+stdin-EOF cleanup, document the force-kill limitation rather than adding a
+watchdog that could not run in the stuck case either.

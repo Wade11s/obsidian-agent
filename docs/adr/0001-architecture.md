@@ -1,7 +1,8 @@
 # ADR 0001: Monorepo with an agent-agnostic plugin and a dedicated Pi adapter
 
 ## Status
-Accepted (skeleton in progress).
+Accepted. The skeleton's open follow-ups are resolved or explicitly deferred;
+see the note at the end of this document.
 
 ## Context
 We are building an Obsidian plugin that drives an AI coding/chat agent from
@@ -49,14 +50,21 @@ ACP v2 natively needs no adapter at all — the plugin can spawn it directly.
   (`@agentclientprotocol/sdk/experimental/v2`, the stable v2 preview
   feature set — not `/unstable`) per the SDK's own compatibility rules.
 
-## Open follow-ups
-- Several ACP v2 non-chunk update shapes (`StateUpdate` variants,
-  `AgentMessage`/`UserMessage`/`AgentThought`, `ToolCallContent`) still need
-  field-level verification against the installed SDK's
-  `dist/v2/schema/types.gen.d.ts` — flagged inline in `translate.ts`.
-- `AgentHandlerContext`/`ClientHandlerContext` field names used in
-  `pi-adapter/src/index.ts` (`ctx.params`, `ctx.client`) are inferred by
-  symmetry and not yet confirmed against `bindings.d.ts` lines ~603-670.
-- Permission-request UI, tool-call/terminal rendering, plan display, and
-  the vault-scoped MCP file-access bridge are stubbed in the plugin and
-  need real implementations before "full feature scope" is met.
+## Follow-ups (state as of ADR 0005)
+- Update shapes (`StateUpdate`, `AgentMessage`/`UserMessage`/`AgentThought`,
+  `ToolCallContent`, `Diff`): field-level confirmed against
+  `dist/v2/schema/types.gen.d.ts` and exercised by the conformance run
+  (`test/conformance/`, ADR 0005 §8).
+- `AgentHandlerContext`/`ClientHandlerContext` accessors: confirmed in
+  `bindings.d.ts` (`params`, `client` for agents; `params`, `agent` for clients).
+  The adapter now uses the connection-level `AgentConnection.client` for
+  permission requests, which is the documented scope for calls made outside an
+  inbound request.
+- Permission UI: implemented as a modal (DECISIONS.md 2026-11-29 #4); it is only
+  reachable when the agent runs a gate extension, because pi does not ask on its
+  own (ADR 0005 §2).
+- Tool-call rendering: diffs only (DECISIONS #5). Plan display, terminal
+  rendering, and the vault-scoped MCP file-access bridge are deferred out of the
+  MVP, not stubbed.
+- Inline editor interaction: deferred (DECISIONS #6); the placeholder command was
+  deleted rather than left to log a warning.

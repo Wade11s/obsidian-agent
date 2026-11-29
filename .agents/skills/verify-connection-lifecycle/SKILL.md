@@ -21,32 +21,41 @@ npm run verify:connection-lifecycle        # or: node test/formal/connection-lif
 
 Takes ~2 s (≈1.5 s of it is compiling the module under test), replays 78,199 schedules, exits 0 only on a pass. Flags: `--max-depth N` (default 6), `--show-all` (print every finding, not just the two most reachable), `--verbose`, `--refresh-coverage`.
 
-It is deliberately **not** part of `npm test`: the current code does not pass. Adding it would make CI red for a pre-existing defect.
+It is green on the current code and still deliberately **not** part of
+`npm test`: it needs ~2 s and a compiler, and `npm test` is the live end-to-end
+smoke. Run it explicitly when touching the lifecycle.
 
 ## Does my change touch the verified code?
 
 | | |
 |---|---|
 | Subject | `packages/plugin/src/acp/connection-manager.ts` — copied byte-for-byte on every run, then compiled |
-| Hash at last confirmation | `9b9c8a514c8fbb21188857cd2308589d251ad19be56d6fd06e6b3d4dd945314f` |
+| Hash at last confirmation | recorded in `test/formal/connection-lifecycle/coverage.json` (the run prints it and warns if it changed) |
 | Recorded in | `test/formal/connection-lifecycle/coverage.json` |
-| Sync commit | `null` — **this repo has no commits yet** (`git log` fails: unborn `main`). When commits exist, record the sha in `coverage.json`. |
+| Sync commit | recorded in the same file; refresh it with `--refresh-coverage` after confirming the schedules still describe the code |
 | Replacement seam | `test/formal/connection-lifecycle/seam-client.ts` stands in for `./client.js` |
 
 If the run prints `WARNING the subject changed`, the hash no longer matches and you must decide whether the schedules still describe the code before trusting anything it says. The covered surface, by name:
 
 - `AgentConnectionManager.connect()` — including the `configsEqual` early-return and the `onExit` callback it installs
 - `AgentConnectionManager.disconnect()`
-- `AgentConnectionManager.ensureSession()` — session creation and the cached `sessionId`
+- `AgentConnectionManager.ensureSession()` — session creation, the in-flight
+  `sessionPromise`, and the cached `sessionId`
 - `AgentConnectionManager.prompt()` — which handle a prompt is forwarded to
 - the `isConnected` getter
-- the `onUpdate` / listener plumbing is *not* exercised (nothing calls `broadcast` in these schedules)
+- `vaultPath` as part of connection identity: `connect(sameConfig, otherVault)`
+  is an action, and a settled schedule must leave the live process spawned for
+  the last requested vault (`connected-to-wrong-vault`, ADR 0003 M8)
+- the `onUpdate` / `onPermissionRequest` / listener plumbing is *not* exercised
+  (nothing calls `broadcast` in these schedules, and a permission question never
+  spawns or replaces a process)
 
 ## Reading a failing schedule
 
 Each numbered line is one thing that really happens in the plugin: a call the plugin makes, or one process event arriving. Read them in order, in the code's words — nothing is a modelling artefact.
 
-The headline failure, five steps, on today's code:
+The headline failure this check was built on (historical, fixed by the attempt
+counter below), five steps:
 
 ```
 1. connect(command=/opt/obsidian-agent-pi-adapter) → child #0 spawned, handshake in flight
@@ -58,23 +67,33 @@ The headline failure, five steps, on today's code:
 
 In `connection-manager.ts` terms: step 3 is the user typing one character into the Command field. `connect()` sees a config change, calls `disconnect()` (which kills child #0 asynchronously), and installs child #1's handle. Step 5 is child #0's SIGTERM finally landing — and the `onExit` closure installed in step 1 does `this.handle = null; this.sessionId = null` without asking *which* child exited, so it clears the state belonging to child #1. `isConnected` is now false with a live agent, and the next `connect()` will spawn a third process, because with `handle === null` it no longer takes the `configsEqual` early-return.
 
-## What is currently known to fail (one root cause)
+## What this run used to fail, and why it is green now
 
-All five findings come from one missing idea: **`connect()` has no notion of "am I still the newest attempt"**. `onExit`, the `configsEqual` early-return, and the handle assignment all assume the only connect ever in flight is the current one.
+All five historical findings came from one missing idea: **`connect()` had no
+notion of "am I still the newest attempt"**. `onExit`, the `configsEqual`
+early-return, and the handle assignment all assumed the only connect ever in
+flight was the current one.
 
-| Rule the schedule breaks | Shortest schedule |
+| Rule the schedule broke | Shortest schedule (before the fix) |
 |---|---|
-| `superseded-exit-changes-state` | 5 steps (above) |
-| `isConnected-disagrees-with-reality` | 6 steps — three overlapping connects; a live child is left unowned |
-| `connected-to-wrong-agent-config` | 4 steps — this is ADR 0002's C2 bug class: an edit to the agent command has no effect |
-| `disconnect-leaves-process-alive` | 3 steps — `connect()`, `disconnect()`, then the handshake lands: `disconnect()` is undone and a process survives it |
-| `two-agent-processes-alive` | 4 steps — two overlapping connects spawn two processes; nothing ever kills the loser |
+| `superseded-exit-changes-state` | 5 steps: connect A, install #0, connect A2, install #1, #0 exits |
+| `isConnected-disagrees-with-reality` | 6 steps: three overlapping connects leave a live child unowned |
+| `connected-to-wrong-agent-config` | 4 steps: ADR 0002's C2 bug class |
+| `disconnect-leaves-process-alive` | 3 steps: connect, disconnect, handshake lands |
+| `two-agent-processes-alive` | 4 steps: two overlapping connects, nothing kills the loser |
 
-**These are findings, not a broken check.** Do not weaken an invariant so the run goes green, and do not change `connection-manager.ts` unless the user asked for a fix.
+The fix is an attempt counter: every `connect()` that will spawn and every
+`disconnect()` increments it; `onExit`, handle installation, update forwarding and
+session creation all check their captured attempt before touching state; a
+handshake that loses the race closes its own process instead of leaking it.
+
+**These rules are still the check.** Do not weaken an invariant to keep the run
+green; when a new field or method joins the manager, extend the action alphabet
+first (the table above is what happens otherwise).
 
 ## Scope and assumptions — what a pass would cover
 
-A pass means: over every schedule of up to 6 operations drawn from `connect(cfg A)`, `connect(cfg A2)`, `connect(cfg A, identical)`, `disconnect()`, `ensureSession()`, `prompt(cachedSession)`, with each spawned child's handshake completion and each child's exit callback placed at **every** point where that event can occur, the manager's observable state matched the live agent process. Depth 7 (605,595 schedules, ~12 s) adds no further finding; deeper schedules were not searched.
+A pass means: over every schedule of up to 6 operations drawn from `connect(cfg A)`, `connect(cfg A2)`, `connect(cfg A, identical)`, `connect(cfg A, identical, other vault)`, `disconnect()`, `ensureSession()`, `prompt(cachedSession)`, with each spawned child's handshake completion and each child's exit callback placed at **every** point where that event can occur, the manager's observable state matched the live agent process. 193,457 schedules, ~1–3 s. Depth 7 (1,848,909 schedules, ~32 s) finds nothing further; deeper schedules were not searched.
 
 Assumptions the seam encodes, each copied from a line of `packages/plugin/src/acp/client.ts`:
 
@@ -88,7 +107,9 @@ Not covered, and not claimed:
 - `onUpdate` and listener broadcast;
 - real ACP handshake semantics or real exit timing (the seam decides both);
 - `configsEqual`'s `cwd`/`env` comparison (only `command`/`args` are varied by the three configs);
-- `chat-view.ts`'s own cached `this.sessionId` after a reconnect — the manager forwards whatever session id it is given, so a stale id from the view is that view's bug;
+- `chat-view.ts`'s own cached `this.sessionId` after a reconnect — it now re-asks
+  the manager before every prompt and announces a new session, but the manager
+  still forwards whatever session id it is given;
 - anything in `packages/pi-adapter` (see "Second target" below).
 
 ## Tool choice
@@ -100,15 +121,22 @@ No model checker: TLA+/TLC and its neighbours need a JVM, which this repo and th
 Both directions were exercised before this skill was handed over:
 
 1. **Can fail on the real defect** — today's code, above: 5 findings.
-2. **Can pass on a correct implementation** — with a scratch generation token (increment on every `connect()`/`disconnect()`; ignore an `onExit` whose generation is stale; close a handle whose handshake loses the race; clear `sessionId` when installing a handle) the run printed `PASS` on all 83,403 schedules. That change was reverted and is **not** in the repo.
-3. **Catches a break from a passing baseline** — on top of that scratch fix, restoring the pre-C2 `configsEqual` (comparing `id`+`name` instead of `command`/`args`/`cwd`/`env`) produced exactly one finding, `connected-to-wrong-agent-config`, at 3 steps.
+2. **Can pass on a correct implementation** — the attempt counter described above
+   is now the shipped implementation, and the run prints `PASS` on all 193,457
+   schedules. The vault-path rule was proved live by deleting the vault
+   comparison from `connect()`: exactly one finding, `connected-to-wrong-vault`,
+   then restored.
+3. **Catches a break from a passing baseline** — on top of the attempt counter,
+   restoring the pre-C2 `configsEqual` (comparing `id`+`name` instead of
+   `command`/`args`/`cwd`/`env`) produced exactly one finding,
+   `connected-to-wrong-agent-config`, at 3 steps.
 
 If you ever need to redo this: apply the change, run, revert, then confirm the hash is back to the value in `coverage.json`.
 
 ## Keeping this verification true
 
 - **The manager gained a method, a field, or a new early return.** Extend the action alphabet in `verify.mjs` (`BASE_ACTIONS`, and `replay()`'s switch) *before* trusting a pass; today's schedules say nothing about a method they never call.
-- **A new way to change agent config appeared** (e.g. per-vault agents). Add the config to `CONFIGS` and a matching `connect:<key>` action, so the `configsEqual` path is still covered.
+- **A new way to change agent config appeared** (e.g. per-vault agents). Add the config to `CONFIGS` and a matching `connect:<key>` action (or a `vault:` field, as the vault-path case does), so the `configsEqual` path is still covered.
 - **After confirming that the schedules still describe the new code**, re-record:
   ```sh
   node test/formal/connection-lifecycle/verify.mjs --refresh-coverage
