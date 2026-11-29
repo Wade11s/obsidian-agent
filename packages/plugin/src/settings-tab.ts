@@ -1,8 +1,11 @@
 /**
- * Settings tab: configure one or more ACP v2 agents (command, args, cwd,
- * env) and pick which one is active. Pi is seeded as a convenience default
- * pointing at the pi-adapter package, but any ACP v2-speaking command can
- * be added here — see ADR 0001.
+ * Settings tab: configure one or more ACP v2 agents (name, command, args) and
+ * pick which one is active. Nothing is seeded: the user adds an agent and
+ * points its command at an adapter (README "Using it"). `cwd` and `env` exist in
+ * the shared config type but are not exposed here — DECISIONS.md 2026-11-29 #10
+ * kept this milestone's settings surface to the fields the slice needs.
+ *
+ * Any ACP v2-speaking command can go here, not just the Pi adapter (ADR 0001).
  */
 import { App, PluginSettingTab, Setting } from "obsidian";
 import type { AgentProcessConfig } from "@obsidian-agent/shared";
@@ -43,6 +46,11 @@ export class AgentSettingsTab extends PluginSettingTab {
       });
 
     containerEl.createEl("h3", { text: "Agents" });
+    if (this.plugin.settings.agents.length === 0) {
+      containerEl.createEl("p", {
+        text: "No agent configured. Add one below: set the command to run an ACP v2 agent (for Pi, see the README's install steps).",
+      });
+    }
 
     for (const agent of this.plugin.settings.agents) {
       this.renderAgentRow(containerEl, agent);

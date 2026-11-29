@@ -27,8 +27,6 @@ export interface AgentPluginSettings {
   activeAgentId: string | null;
 }
 
-export const DEFAULT_PI_AGENT_ID = "pi";
-
 export function defaultSettings(): AgentPluginSettings {
   return {
     agents: [],
