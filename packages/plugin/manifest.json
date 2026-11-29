@@ -1,0 +1,9 @@
+{
+  "id": "obsidian-agent",
+  "name": "Obsidian Agent",
+  "version": "0.0.1",
+  "minAppVersion": "1.4.0",
+  "description": "Drive any ACP v2 (Agent Client Protocol, Preview) coding/chat agent from inside Obsidian, with Pi as the first supported backend.",
+  "author": "",
+  "isDesktopOnly": true
+}

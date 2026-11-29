@@ -1,0 +1,8 @@
+{
+  "subject": "packages/plugin/src/acp/connection-manager.ts",
+  "subjectSha256": "9b9c8a514c8fbb21188857cd2308589d251ad19be56d6fd06e6b3d4dd945314f",
+  "gitCommit": null,
+  "maxDepth": 6,
+  "confirmed": "2026-11-29T10:40:24.495Z",
+  "findingsAtConfirmation": 5
+}

@@ -1,0 +1,23 @@
+{
+  "name": "@obsidian-agent/pi-adapter",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "obsidian-agent-pi-adapter": "dist/index.js"
+  },
+  "main": "dist/index.js",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "start": "node dist/index.js"
+  },
+  "dependencies": {
+    "@agentclientprotocol/sdk": "^2.12.0",
+    "@obsidian-agent/shared": "0.0.1"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.0",
+    "@types/node": "^22.0.0"
+  }
+}

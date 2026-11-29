@@ -1,0 +1,27 @@
+{
+  "name": "obsidian-agent",
+  "private": true,
+  "version": "0.0.1",
+  "description": "ACP v2 agent client plugin for Obsidian, with a Pi adapter as the first backend",
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "build": "npm run build -w packages/shared && npm run build -w packages/pi-adapter && npm run build -w packages/plugin",
+    "dev": "npm run dev -w packages/plugin",
+    "build:shared": "npm run build -w packages/shared",
+    "build:pi-adapter": "npm run build -w packages/pi-adapter",
+    "build:plugin": "npm run build -w packages/plugin",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test:smoke": "node test/manual-acp-smoke.mjs",
+    "test:harness": "node test/fake-obsidian-harness.mjs",
+    "test": "npm run test:smoke && npm run test:harness",
+    "verify:connection-lifecycle": "node test/formal/connection-lifecycle/verify.mjs"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.0"
+  },
+  "allowScripts": {
+    "esbuild@0.24.2": true
+  }
+}

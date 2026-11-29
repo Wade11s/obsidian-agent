@@ -1,0 +1,62 @@
+.obsidian-agent-chat-view {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding: 0;
+}
+
+.obsidian-agent-chat-status {
+  padding: 4px 8px;
+  font-size: var(--font-ui-smaller);
+  color: var(--text-muted);
+  border-bottom: 1px solid var(--background-modifier-border);
+}
+
+.obsidian-agent-chat-messages {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.obsidian-agent-chat-message {
+  padding: 6px 10px;
+  border-radius: var(--radius-m);
+  white-space: pre-wrap;
+  max-width: 90%;
+}
+
+.obsidian-agent-chat-message-user {
+  align-self: flex-end;
+  background: var(--interactive-accent);
+  color: var(--text-on-accent);
+}
+
+.obsidian-agent-chat-message-agent {
+  align-self: flex-start;
+  background: var(--background-secondary);
+}
+
+.obsidian-agent-chat-input-row {
+  display: flex;
+  gap: 4px;
+  padding: 8px;
+  border-top: 1px solid var(--background-modifier-border);
+}
+
+.obsidian-agent-chat-input {
+  flex: 1 1 auto;
+  resize: none;
+  min-height: 2.5em;
+}
+
+.obsidian-agent-settings-row {
+  margin-bottom: 8px;
+}
+
+.obsidian-agent-chat-stop {
+  background: var(--background-modifier-error);
+  color: var(--text-on-accent);
+}

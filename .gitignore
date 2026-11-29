@@ -1,0 +1,17 @@
+node_modules/
+dist/
+*.tsbuildinfo
+.DS_Store
+main.js
+*.map
+
+# Agent tooling is not vendored: skills-lock.json pins every third-party skill
+# by source repo, commit, path and per-skill sha256. The only committed skill is
+# the one authored here.
+.agents/skills/*
+!.agents/skills/verify-connection-lifecycle/
+!.agents/skills/verify-connection-lifecycle/**
+
+# Per-machine delegation config (which model plays which role). Model ids are
+# scoped to whoever runs the agent, so they are not part of the product.
+.pi/pstack-models.json
