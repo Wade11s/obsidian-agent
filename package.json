@@ -17,6 +17,8 @@
     "test:harness": "node test/fake-obsidian-harness.mjs",
     "test": "npm run test:smoke && npm run test:harness",
     "verify:acp-conformance": "node test/conformance/verify.mjs",
+    "verify:plugin-replay": "node test/conformance/plugin-replay.mjs",
+    "record:acp": "node test/conformance/verify.mjs --record-acp",
     "capture:fixtures": "node test/capture/capture.mjs",
     "verify:connection-lifecycle": "node test/formal/connection-lifecycle/verify.mjs"
   },

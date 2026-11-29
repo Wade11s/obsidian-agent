@@ -123,6 +123,16 @@ adds an **emission contract** listing what this adapter is allowed to emit. The
 self-test feeds the validator records it must reject, so a blind validator cannot
 look like a green run.
 
+### 9. Both stdio boundaries replay without a model
+
+- adapter↔pi: `test/capture/capture.mjs` records; `test/conformance/fake-pi.mjs`
+  replays into the real adapter.
+- adapter↔plugin: `verify:acp-conformance --record-acp` records both directions
+  into `test/fixtures/acp/`; `test/conformance/fake-acp-agent.mjs` replays them
+  into the built plugin bundle (with `test/fake-obsidian.mjs` for the `obsidian`
+  module). The replay asserts the plugin received exactly the recorded updates,
+  asked for permission with the recorded title, and left no process behind.
+
 ## Consequences
 
 - The README's status section, the Settings prerequisites, and the dogfood script

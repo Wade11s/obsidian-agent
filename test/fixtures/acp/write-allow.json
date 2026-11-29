@@ -1,0 +1,81 @@
+{
+  "name": "write-allow",
+  "description": "ACP transcript recorded while replaying test/fixtures/write-allow.json into the adapter",
+  "vaultPath": "/private/tmp/obsidian-agent-fixtures/write-allow",
+  "prompt": "Create the file note.md in the current working directory with exactly the content 'hello from pi'. Use the write tool. Then reply DONE.",
+  "dialog": "allow",
+  "steps": [
+    {
+      "kind": "expect",
+      "line": "{\"jsonrpc\":\"2.0\",\"id\":0,\"method\":\"initialize\",\"params\":{\"protocolVersion\":2,\"info\":{\"name\":\"obsidian-agent-conformance\",\"version\":\"0.0.1\"}}}"
+    },
+    {
+      "kind": "out",
+      "line": "{\"jsonrpc\":\"2.0\",\"id\":0,\"result\":{\"protocolVersion\":2,\"info\":{\"name\":\"obsidian-agent-pi-adapter\",\"title\":\"Pi (via obsidian-agent)\",\"version\":\"0.0.1\"},\"capabilities\":{\"session\":{\"prompt\":{}}}}}"
+    },
+    {
+      "kind": "expect",
+      "line": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"session/new\",\"params\":{\"cwd\":\"/private/tmp/obsidian-agent-fixtures/write-allow\"}}"
+    },
+    {
+      "kind": "out",
+      "line": "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"sessionId\":\"6ca5fca2-058f-4d35-a3c5-88f620c1fa18\"}}"
+    },
+    {
+      "kind": "expect",
+      "line": "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"session/prompt\",\"params\":{\"sessionId\":\"6ca5fca2-058f-4d35-a3c5-88f620c1fa18\",\"prompt\":[{\"type\":\"text\",\"text\":\"Create the file note.md in the current working directory with exactly the content 'hello from pi'. Use the write tool. Then reply DONE.\"}]}}"
+    },
+    {
+      "kind": "out",
+      "line": "{\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"6ca5fca2-058f-4d35-a3c5-88f620c1fa18\",\"update\":{\"sessionUpdate\":\"user_message\",\"messageId\":\"699c731a-312a-4182-b83c-5f701cb5510d\",\"content\":[{\"type\":\"text\",\"text\":\"Create the file note.md in the current working directory with exactly the content 'hello from pi'. Use the write tool. Then reply DONE.\"}]}}}"
+    },
+    {
+      "kind": "out",
+      "line": "{\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"6ca5fca2-058f-4d35-a3c5-88f620c1fa18\",\"update\":{\"sessionUpdate\":\"state_update\",\"state\":\"running\"}}}"
+    },
+    {
+      "kind": "out",
+      "line": "{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"messageId\":\"699c731a-312a-4182-b83c-5f701cb5510d\"}}"
+    },
+    {
+      "kind": "out",
+      "line": "{\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"6ca5fca2-058f-4d35-a3c5-88f620c1fa18\",\"update\":{\"sessionUpdate\":\"tool_call_update\",\"toolCallId\":\"chatcmpl-tool-85a929b31cefb60a\",\"name\":\"write\",\"title\":\"write note.md\",\"kind\":\"edit\",\"status\":\"pending\",\"rawInput\":{\"path\":\"/private/tmp/obsidian-agent-fixtures/write-allow/note.md\",\"content\":\"hello from pi\"},\"locations\":[{\"path\":\"/private/tmp/obsidian-agent-fixtures/write-allow/note.md\"}]}}}"
+    },
+    {
+      "kind": "out",
+      "line": "{\"jsonrpc\":\"2.0\",\"id\":0,\"method\":\"session/request_permission\",\"params\":{\"sessionId\":\"6ca5fca2-058f-4d35-a3c5-88f620c1fa18\",\"title\":\"Allow write of /private/tmp/obsidian-agent-fixtures/write-allow/note.md?\",\"subject\":{\"type\":\"tool_call\",\"toolCall\":{\"toolCallId\":\"chatcmpl-tool-85a929b31cefb60a\",\"name\":\"write\",\"title\":\"write note.md\",\"kind\":\"edit\",\"status\":\"pending\",\"rawInput\":{\"path\":\"/private/tmp/obsidian-agent-fixtures/write-allow/note.md\",\"content\":\"hello from pi\"},\"locations\":[{\"path\":\"/private/tmp/obsidian-agent-fixtures/write-allow/note.md\"}]}},\"options\":[{\"optionId\":\"option-0\",\"name\":\"Allow\",\"kind\":\"allow_once\"},{\"optionId\":\"option-1\",\"name\":\"Block\",\"kind\":\"reject_once\"}]}}"
+    },
+    {
+      "kind": "expect",
+      "line": "{\"jsonrpc\":\"2.0\",\"id\":0,\"result\":{\"outcome\":{\"outcome\":\"selected\",\"optionId\":\"option-0\"}}}"
+    },
+    {
+      "kind": "out",
+      "line": "{\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"6ca5fca2-058f-4d35-a3c5-88f620c1fa18\",\"update\":{\"sessionUpdate\":\"tool_call_update\",\"toolCallId\":\"chatcmpl-tool-85a929b31cefb60a\",\"status\":\"in_progress\"}}}"
+    },
+    {
+      "kind": "out",
+      "line": "{\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"6ca5fca2-058f-4d35-a3c5-88f620c1fa18\",\"update\":{\"sessionUpdate\":\"tool_call_update\",\"toolCallId\":\"chatcmpl-tool-85a929b31cefb60a\",\"status\":\"completed\",\"rawOutput\":{\"content\":[{\"type\":\"text\",\"text\":\"Successfully wrote to /private/tmp/obsidian-agent-fixtures/write-allow/note.md\"}]},\"content\":[{\"type\":\"diff\",\"changes\":[{\"operation\":\"add\",\"path\":\"/private/tmp/obsidian-agent-fixtures/write-allow/note.md\"}]}]}}}"
+    },
+    {
+      "kind": "out",
+      "line": "{\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"6ca5fca2-058f-4d35-a3c5-88f620c1fa18\",\"update\":{\"sessionUpdate\":\"agent_message_chunk\",\"messageId\":\"ce4c9499-5c75-46cb-a321-ddb562857324\",\"content\":{\"type\":\"text\",\"text\":\"D\"}}}}"
+    },
+    {
+      "kind": "out",
+      "line": "{\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"6ca5fca2-058f-4d35-a3c5-88f620c1fa18\",\"update\":{\"sessionUpdate\":\"agent_message_chunk\",\"messageId\":\"ce4c9499-5c75-46cb-a321-ddb562857324\",\"content\":{\"type\":\"text\",\"text\":\"ONE\"}}}}"
+    },
+    {
+      "kind": "out",
+      "line": "{\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"6ca5fca2-058f-4d35-a3c5-88f620c1fa18\",\"update\":{\"sessionUpdate\":\"state_update\",\"state\":\"idle\"}}}"
+    },
+    {
+      "kind": "expect",
+      "line": "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"session/close\",\"params\":{\"sessionId\":\"6ca5fca2-058f-4d35-a3c5-88f620c1fa18\"}}"
+    },
+    {
+      "kind": "out",
+      "line": "{\"jsonrpc\":\"2.0\",\"id\":3,\"result\":{}}"
+    }
+  ]
+}

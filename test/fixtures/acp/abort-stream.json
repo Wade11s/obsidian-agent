@@ -1,0 +1,65 @@
+{
+  "name": "abort-stream",
+  "description": "ACP transcript recorded while replaying test/fixtures/abort-stream.json into the adapter",
+  "vaultPath": "/private/tmp/obsidian-agent-fixtures/abort-stream",
+  "prompt": "Write a 200 word story about a lighthouse keeper.",
+  "dialog": null,
+  "steps": [
+    {
+      "kind": "expect",
+      "line": "{\"jsonrpc\":\"2.0\",\"id\":0,\"method\":\"initialize\",\"params\":{\"protocolVersion\":2,\"info\":{\"name\":\"obsidian-agent-conformance\",\"version\":\"0.0.1\"}}}"
+    },
+    {
+      "kind": "out",
+      "line": "{\"jsonrpc\":\"2.0\",\"id\":0,\"result\":{\"protocolVersion\":2,\"info\":{\"name\":\"obsidian-agent-pi-adapter\",\"title\":\"Pi (via obsidian-agent)\",\"version\":\"0.0.1\"},\"capabilities\":{\"session\":{\"prompt\":{}}}}}"
+    },
+    {
+      "kind": "expect",
+      "line": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"session/new\",\"params\":{\"cwd\":\"/private/tmp/obsidian-agent-fixtures/abort-stream\"}}"
+    },
+    {
+      "kind": "out",
+      "line": "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"sessionId\":\"cea903f3-fc23-4874-af0b-39897159d0dc\"}}"
+    },
+    {
+      "kind": "expect",
+      "line": "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"session/prompt\",\"params\":{\"sessionId\":\"cea903f3-fc23-4874-af0b-39897159d0dc\",\"prompt\":[{\"type\":\"text\",\"text\":\"Write a 200 word story about a lighthouse keeper.\"}]}}"
+    },
+    {
+      "kind": "out",
+      "line": "{\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"cea903f3-fc23-4874-af0b-39897159d0dc\",\"update\":{\"sessionUpdate\":\"user_message\",\"messageId\":\"b78ab43d-7017-4903-832e-338921abe0aa\",\"content\":[{\"type\":\"text\",\"text\":\"Write a 200 word story about a lighthouse keeper.\"}]}}}"
+    },
+    {
+      "kind": "out",
+      "line": "{\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"cea903f3-fc23-4874-af0b-39897159d0dc\",\"update\":{\"sessionUpdate\":\"state_update\",\"state\":\"running\"}}}"
+    },
+    {
+      "kind": "out",
+      "line": "{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"messageId\":\"b78ab43d-7017-4903-832e-338921abe0aa\"}}"
+    },
+    {
+      "kind": "out",
+      "line": "{\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"cea903f3-fc23-4874-af0b-39897159d0dc\",\"update\":{\"sessionUpdate\":\"agent_message_chunk\",\"messageId\":\"6ed60ac9-030e-4320-8cf6-bd4f0c0b848f\",\"content\":{\"type\":\"text\",\"text\":\"The\"}}}}"
+    },
+    {
+      "kind": "expect",
+      "line": "{\"jsonrpc\":\"2.0\",\"method\":\"session/cancel\",\"params\":{\"sessionId\":\"cea903f3-fc23-4874-af0b-39897159d0dc\"}}"
+    },
+    {
+      "kind": "out",
+      "line": "{\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"cea903f3-fc23-4874-af0b-39897159d0dc\",\"update\":{\"sessionUpdate\":\"agent_message_chunk\",\"messageId\":\"6ed60ac9-030e-4320-8cf6-bd4f0c0b848f\",\"content\":{\"type\":\"text\",\"text\":\" lighthouse keeper had\"}}}}"
+    },
+    {
+      "kind": "out",
+      "line": "{\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"cea903f3-fc23-4874-af0b-39897159d0dc\",\"update\":{\"sessionUpdate\":\"state_update\",\"state\":\"idle\",\"stopReason\":\"cancelled\"}}}"
+    },
+    {
+      "kind": "expect",
+      "line": "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"session/close\",\"params\":{\"sessionId\":\"cea903f3-fc23-4874-af0b-39897159d0dc\"}}"
+    },
+    {
+      "kind": "out",
+      "line": "{\"jsonrpc\":\"2.0\",\"id\":3,\"result\":{}}"
+    }
+  ]
+}

@@ -29,13 +29,19 @@ Verification, in order of how much it proves:
 
 ```sh
 npm run verify:acp-conformance      # no model, no network: fixtures -> adapter -> SDK schema
+npm run verify:plugin-replay        # no adapter, no model: recorded ACP -> the plugin bundle
 npm run verify:connection-lifecycle # exhaustive schedules of connect/disconnect/session/prompt
 npm test                            # live smoke + fake-Obsidian harness (needs pi and auth)
 ```
 
 `npm run capture:fixtures` re-records `test/fixtures` from a live `pi`. It needs
 provider auth and network; the recorded transcripts are committed so nothing else
-does.
+does. `npm run record:acp` re-records the adapter↔plugin half
+(`test/fixtures/acp/`) while replaying those transcripts.
+
+Both stdio boundaries can be recorded and replayed: adapter↔pi by
+`capture:fixtures` + `test/conformance/fake-pi.mjs`, adapter↔plugin by
+`record:acp` + `test/conformance/fake-acp-agent.mjs` driving the built plugin.
 
 ## Using it
 

@@ -25,7 +25,7 @@ import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { Readable, Writable } from "node:stream";
+import { Readable, Transform, Writable } from "node:stream";
 import * as acp from "@agentclientprotocol/sdk/experimental/v2";
 import { createAcpTap, loadAcpSchema, assertResponse } from "./tap.mjs";
 import { EXPECTATIONS } from "./expectations.mjs";
@@ -106,7 +106,7 @@ async function request(agent, method, params, { timeoutMs, label }) {
   }
 }
 
-async function runFixture(name, schema) {
+async function runFixture(name, schema, recordAcp) {
   const fixture = JSON.parse(readFileSync(join(fixturesDir, `${name}.json`), "utf8"));
   const vaultPath = prepareVault(fixture);
   const runDir = join("/tmp", "obsidian-agent-conformance", name);
@@ -119,6 +119,10 @@ async function runFixture(name, schema) {
   const updates = [];
   const permissionRequests = [];
   const responses = [];
+  // Both stdio directions of the adapter<->plugin boundary, ordered by when they
+  // were observed, so the recording can be replayed as the agent.
+  const acpSteps = [];
+  let sequence = 0;
   let adapterStderr = "";
   let promptMessageId;
   let cancelSent = false;
@@ -140,8 +144,29 @@ async function runFixture(name, schema) {
     err(`  [${name} adapter stderr] ${chunk.trimEnd()}`);
   });
 
-  const tap = createAcpTap({ zod: schema.zod, guards: schema.guards });
+  const tap = createAcpTap({
+    zod: schema.zod,
+    guards: schema.guards,
+    onRecord: ({ message }) => acpSteps.push({ kind: "out", line: JSON.stringify(message), seq: sequence++ }),
+  });
   const tapped = child.stdout.pipe(tap.transform);
+
+  const stdinTap = new Transform({
+    transform(chunk, _encoding, callback) {
+      const text = chunk.toString("utf8");
+      for (const line of text.split("\n")) {
+        if (!line.trim()) continue;
+        try {
+          JSON.parse(line);
+          acpSteps.push({ kind: "expect", line, seq: sequence++ });
+        } catch {
+          // not a protocol record; let it through untouched
+        }
+      }
+      callback(null, chunk);
+    },
+  });
+  stdinTap.pipe(child.stdin);
 
   const clientApp = acp.client({});
 
@@ -161,7 +186,7 @@ async function runFixture(name, schema) {
     return response;
   });
 
-  const stream = acp.ndJsonStream(Writable.toWeb(child.stdin), Readable.toWeb(tapped));
+  const stream = acp.ndJsonStream(Writable.toWeb(stdinTap), Readable.toWeb(tapped));
   const connection = clientApp.connect(stream);
 
   const failures = [];
@@ -282,6 +307,28 @@ async function runFixture(name, schema) {
     failures.push(`adapter reported an unclassified pi record: ${line}`);
   }
 
+  if (recordAcp) {
+    const acpDir = join(fixturesDir, "acp");
+    mkdirSync(acpDir, { recursive: true });
+    writeFileSync(
+      join(acpDir, `${name}.json`),
+      `${JSON.stringify(
+        {
+          name,
+          description: `ACP transcript recorded while replaying test/fixtures/${name}.json into the adapter`,
+          vaultPath,
+          prompt: fixture.steps.find((step) => step.kind === "expect").record.message,
+          dialog: fixture.dialog ?? null,
+          steps: acpSteps
+            .sort((a, b) => a.seq - b.seq)
+            .map(({ kind, line }) => ({ kind, line })),
+        },
+        null,
+        2,
+      )}\n`,
+    );
+  }
+
   const expectation = EXPECTATIONS[name];
   if (!expectation) {
     failures.push(`no expectations are defined for fixture "${name}"`);
@@ -308,7 +355,8 @@ async function main() {
     process.exit(1);
   }
   const schema = await loadAcpSchema();
-  const names = fixtureNames(process.argv.slice(2));
+  const recordAcp = process.argv.includes("--record-acp");
+  const names = fixtureNames(process.argv.slice(2).filter((arg) => !arg.startsWith("--")));
   const translateEntry = join(repoRoot, "packages/pi-adapter/dist/translate.js");
   if (!existsSync(translateEntry)) {
     err(`missing ${translateEntry} — run "npm run build:pi-adapter" first`);
@@ -341,7 +389,7 @@ async function main() {
     let result;
     try {
       result = await Promise.race([
-        runFixture(name, schema),
+        runFixture(name, schema, recordAcp),
         sleep(SCENARIO_TIMEOUT_MS * 2).then(() => {
           throw new Error(
             `fixture did not complete within ${SCENARIO_TIMEOUT_MS * 2}ms — the adapter stopped answering`,

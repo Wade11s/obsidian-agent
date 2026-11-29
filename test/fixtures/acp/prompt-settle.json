@@ -1,0 +1,61 @@
+{
+  "name": "prompt-settle",
+  "description": "ACP transcript recorded while replaying test/fixtures/prompt-settle.json into the adapter",
+  "vaultPath": "/private/tmp/obsidian-agent-fixtures/prompt-settle",
+  "prompt": "Reply with exactly: PONG",
+  "dialog": null,
+  "steps": [
+    {
+      "kind": "expect",
+      "line": "{\"jsonrpc\":\"2.0\",\"id\":0,\"method\":\"initialize\",\"params\":{\"protocolVersion\":2,\"info\":{\"name\":\"obsidian-agent-conformance\",\"version\":\"0.0.1\"}}}"
+    },
+    {
+      "kind": "out",
+      "line": "{\"jsonrpc\":\"2.0\",\"id\":0,\"result\":{\"protocolVersion\":2,\"info\":{\"name\":\"obsidian-agent-pi-adapter\",\"title\":\"Pi (via obsidian-agent)\",\"version\":\"0.0.1\"},\"capabilities\":{\"session\":{\"prompt\":{}}}}}"
+    },
+    {
+      "kind": "expect",
+      "line": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"session/new\",\"params\":{\"cwd\":\"/private/tmp/obsidian-agent-fixtures/prompt-settle\"}}"
+    },
+    {
+      "kind": "out",
+      "line": "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"sessionId\":\"6c85fcfd-ebba-44f2-9698-7e9bf4617bf2\"}}"
+    },
+    {
+      "kind": "expect",
+      "line": "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"session/prompt\",\"params\":{\"sessionId\":\"6c85fcfd-ebba-44f2-9698-7e9bf4617bf2\",\"prompt\":[{\"type\":\"text\",\"text\":\"Reply with exactly: PONG\"}]}}"
+    },
+    {
+      "kind": "out",
+      "line": "{\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"6c85fcfd-ebba-44f2-9698-7e9bf4617bf2\",\"update\":{\"sessionUpdate\":\"user_message\",\"messageId\":\"9bc24ec5-8320-4162-b860-32434210210c\",\"content\":[{\"type\":\"text\",\"text\":\"Reply with exactly: PONG\"}]}}}"
+    },
+    {
+      "kind": "out",
+      "line": "{\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"6c85fcfd-ebba-44f2-9698-7e9bf4617bf2\",\"update\":{\"sessionUpdate\":\"state_update\",\"state\":\"running\"}}}"
+    },
+    {
+      "kind": "out",
+      "line": "{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"messageId\":\"9bc24ec5-8320-4162-b860-32434210210c\"}}"
+    },
+    {
+      "kind": "out",
+      "line": "{\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"6c85fcfd-ebba-44f2-9698-7e9bf4617bf2\",\"update\":{\"sessionUpdate\":\"agent_message_chunk\",\"messageId\":\"a93e6bb8-61f9-41d4-8134-595a7d37d99e\",\"content\":{\"type\":\"text\",\"text\":\"P\"}}}}"
+    },
+    {
+      "kind": "out",
+      "line": "{\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"6c85fcfd-ebba-44f2-9698-7e9bf4617bf2\",\"update\":{\"sessionUpdate\":\"agent_message_chunk\",\"messageId\":\"a93e6bb8-61f9-41d4-8134-595a7d37d99e\",\"content\":{\"type\":\"text\",\"text\":\"ONG\"}}}}"
+    },
+    {
+      "kind": "out",
+      "line": "{\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"6c85fcfd-ebba-44f2-9698-7e9bf4617bf2\",\"update\":{\"sessionUpdate\":\"state_update\",\"state\":\"idle\"}}}"
+    },
+    {
+      "kind": "expect",
+      "line": "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"session/close\",\"params\":{\"sessionId\":\"6c85fcfd-ebba-44f2-9698-7e9bf4617bf2\"}}"
+    },
+    {
+      "kind": "out",
+      "line": "{\"jsonrpc\":\"2.0\",\"id\":3,\"result\":{}}"
+    }
+  ]
+}

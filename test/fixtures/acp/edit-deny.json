@@ -1,0 +1,105 @@
+{
+  "name": "edit-deny",
+  "description": "ACP transcript recorded while replaying test/fixtures/edit-deny.json into the adapter",
+  "vaultPath": "/private/tmp/obsidian-agent-fixtures/edit-deny",
+  "prompt": "Use the edit tool on notes.md: replace the exact text 'beta' with 'gamma'. Then reply DONE.",
+  "dialog": "deny",
+  "steps": [
+    {
+      "kind": "expect",
+      "line": "{\"jsonrpc\":\"2.0\",\"id\":0,\"method\":\"initialize\",\"params\":{\"protocolVersion\":2,\"info\":{\"name\":\"obsidian-agent-conformance\",\"version\":\"0.0.1\"}}}"
+    },
+    {
+      "kind": "out",
+      "line": "{\"jsonrpc\":\"2.0\",\"id\":0,\"result\":{\"protocolVersion\":2,\"info\":{\"name\":\"obsidian-agent-pi-adapter\",\"title\":\"Pi (via obsidian-agent)\",\"version\":\"0.0.1\"},\"capabilities\":{\"session\":{\"prompt\":{}}}}}"
+    },
+    {
+      "kind": "expect",
+      "line": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"session/new\",\"params\":{\"cwd\":\"/private/tmp/obsidian-agent-fixtures/edit-deny\"}}"
+    },
+    {
+      "kind": "out",
+      "line": "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"sessionId\":\"d83f1dca-8bc5-41a9-8c42-dbc0bdef22e5\"}}"
+    },
+    {
+      "kind": "expect",
+      "line": "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"session/prompt\",\"params\":{\"sessionId\":\"d83f1dca-8bc5-41a9-8c42-dbc0bdef22e5\",\"prompt\":[{\"type\":\"text\",\"text\":\"Use the edit tool on notes.md: replace the exact text 'beta' with 'gamma'. Then reply DONE.\"}]}}"
+    },
+    {
+      "kind": "out",
+      "line": "{\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"d83f1dca-8bc5-41a9-8c42-dbc0bdef22e5\",\"update\":{\"sessionUpdate\":\"user_message\",\"messageId\":\"3c7fd4d6-3d9c-4a28-9048-fef43004d589\",\"content\":[{\"type\":\"text\",\"text\":\"Use the edit tool on notes.md: replace the exact text 'beta' with 'gamma'. Then reply DONE.\"}]}}}"
+    },
+    {
+      "kind": "out",
+      "line": "{\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"d83f1dca-8bc5-41a9-8c42-dbc0bdef22e5\",\"update\":{\"sessionUpdate\":\"state_update\",\"state\":\"running\"}}}"
+    },
+    {
+      "kind": "out",
+      "line": "{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"messageId\":\"3c7fd4d6-3d9c-4a28-9048-fef43004d589\"}}"
+    },
+    {
+      "kind": "out",
+      "line": "{\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"d83f1dca-8bc5-41a9-8c42-dbc0bdef22e5\",\"update\":{\"sessionUpdate\":\"tool_call_update\",\"toolCallId\":\"chatcmpl-tool-bcc400b0dd02612c\",\"name\":\"edit\",\"title\":\"edit notes.md\",\"kind\":\"edit\",\"status\":\"pending\",\"rawInput\":{\"path\":\"notes.md\",\"edits\":[{\"oldText\":\"beta\",\"newText\":\"gamma\"}]},\"locations\":[{\"path\":\"/private/tmp/obsidian-agent-fixtures/edit-deny/notes.md\"}]}}}"
+    },
+    {
+      "kind": "out",
+      "line": "{\"jsonrpc\":\"2.0\",\"id\":0,\"method\":\"session/request_permission\",\"params\":{\"sessionId\":\"d83f1dca-8bc5-41a9-8c42-dbc0bdef22e5\",\"title\":\"Allow edit of notes.md?\",\"subject\":{\"type\":\"tool_call\",\"toolCall\":{\"toolCallId\":\"chatcmpl-tool-bcc400b0dd02612c\",\"name\":\"edit\",\"title\":\"edit notes.md\",\"kind\":\"edit\",\"status\":\"pending\",\"rawInput\":{\"path\":\"notes.md\",\"edits\":[{\"oldText\":\"beta\",\"newText\":\"gamma\"}]},\"locations\":[{\"path\":\"/private/tmp/obsidian-agent-fixtures/edit-deny/notes.md\"}]}},\"options\":[{\"optionId\":\"option-0\",\"name\":\"Allow\",\"kind\":\"allow_once\"},{\"optionId\":\"option-1\",\"name\":\"Block\",\"kind\":\"reject_once\"}]}}"
+    },
+    {
+      "kind": "expect",
+      "line": "{\"jsonrpc\":\"2.0\",\"id\":0,\"result\":{\"outcome\":{\"outcome\":\"selected\",\"optionId\":\"option-1\"}}}"
+    },
+    {
+      "kind": "out",
+      "line": "{\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"d83f1dca-8bc5-41a9-8c42-dbc0bdef22e5\",\"update\":{\"sessionUpdate\":\"tool_call_update\",\"toolCallId\":\"chatcmpl-tool-bcc400b0dd02612c\",\"status\":\"cancelled\"}}}"
+    },
+    {
+      "kind": "out",
+      "line": "{\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"d83f1dca-8bc5-41a9-8c42-dbc0bdef22e5\",\"update\":{\"sessionUpdate\":\"tool_call_update\",\"toolCallId\":\"chatcmpl-tool-bcc400b0dd02612c\",\"status\":\"cancelled\",\"rawOutput\":{\"content\":[{\"type\":\"text\",\"text\":\"Blocked by user\"}],\"details\":{}}}}}"
+    },
+    {
+      "kind": "out",
+      "line": "{\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"d83f1dca-8bc5-41a9-8c42-dbc0bdef22e5\",\"update\":{\"sessionUpdate\":\"agent_message_chunk\",\"messageId\":\"802516c8-aad7-4186-9aa8-440651051e5a\",\"content\":{\"type\":\"text\",\"text\":\"Edit\"}}}}"
+    },
+    {
+      "kind": "out",
+      "line": "{\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"d83f1dca-8bc5-41a9-8c42-dbc0bdef22e5\",\"update\":{\"sessionUpdate\":\"agent_message_chunk\",\"messageId\":\"802516c8-aad7-4186-9aa8-440651051e5a\",\"content\":{\"type\":\"text\",\"text\":\" was blocked by the user\"}}}}"
+    },
+    {
+      "kind": "out",
+      "line": "{\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"d83f1dca-8bc5-41a9-8c42-dbc0bdef22e5\",\"update\":{\"sessionUpdate\":\"agent_message_chunk\",\"messageId\":\"802516c8-aad7-4186-9aa8-440651051e5a\",\"content\":{\"type\":\"text\",\"text\":\" polic\"}}}}"
+    },
+    {
+      "kind": "out",
+      "line": "{\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"d83f1dca-8bc5-41a9-8c42-dbc0bdef22e5\",\"update\":{\"sessionUpdate\":\"agent_message_chunk\",\"messageId\":\"802516c8-aad7-4186-9aa8-440651051e5a\",\"content\":{\"type\":\"text\",\"text\":\"y, so notes\"}}}}"
+    },
+    {
+      "kind": "out",
+      "line": "{\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"d83f1dca-8bc5-41a9-8c42-dbc0bdef22e5\",\"update\":{\"sessionUpdate\":\"agent_message_chunk\",\"messageId\":\"802516c8-aad7-4186-9aa8-440651051e5a\",\"content\":{\"type\":\"text\",\"text\":\".md is\"}}}}"
+    },
+    {
+      "kind": "out",
+      "line": "{\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"d83f1dca-8bc5-41a9-8c42-dbc0bdef22e5\",\"update\":{\"sessionUpdate\":\"agent_message_chunk\",\"messageId\":\"802516c8-aad7-4186-9aa8-440651051e5a\",\"content\":{\"type\":\"text\",\"text\":\" unchanged.\\n\\nDONE (\"}}}}"
+    },
+    {
+      "kind": "out",
+      "line": "{\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"d83f1dca-8bc5-41a9-8c42-dbc0bdef22e5\",\"update\":{\"sessionUpdate\":\"agent_message_chunk\",\"messageId\":\"802516c8-aad7-4186-9aa8-440651051e5a\",\"content\":{\"type\":\"text\",\"text\":\"edit not\"}}}}"
+    },
+    {
+      "kind": "out",
+      "line": "{\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"d83f1dca-8bc5-41a9-8c42-dbc0bdef22e5\",\"update\":{\"sessionUpdate\":\"agent_message_chunk\",\"messageId\":\"802516c8-aad7-4186-9aa8-440651051e5a\",\"content\":{\"type\":\"text\",\"text\":\" applied)\"}}}}"
+    },
+    {
+      "kind": "out",
+      "line": "{\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"d83f1dca-8bc5-41a9-8c42-dbc0bdef22e5\",\"update\":{\"sessionUpdate\":\"state_update\",\"state\":\"idle\"}}}"
+    },
+    {
+      "kind": "expect",
+      "line": "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"session/close\",\"params\":{\"sessionId\":\"d83f1dca-8bc5-41a9-8c42-dbc0bdef22e5\"}}"
+    },
+    {
+      "kind": "out",
+      "line": "{\"jsonrpc\":\"2.0\",\"id\":3,\"result\":{}}"
+    }
+  ]
+}
