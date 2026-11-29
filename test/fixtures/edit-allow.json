@@ -1,0 +1,2186 @@
+{
+  "name": "edit-allow",
+  "description": "Prompt causes an edit tool call. Permission select answered Allow; tool_execution_end.result.details carries diff and patch.",
+  "capturedWith": {
+    "piVersion": "1.7.0",
+    "model": "magpie/mistral/deepseek-v4-1-flash-1017",
+    "args": [
+      "--mode",
+      "rpc",
+      "--no-session",
+      "--no-extensions",
+      "--no-mcp",
+      "--no-context-files",
+      "--no-skills",
+      "--no-prompt-templates",
+      "-e",
+      "/Users/hwj/Desktop/SI/my-obsidian-plugins/obsidian-agent/test/capture/extensions/permission-gate.ts",
+      "--model",
+      "magpie/mistral/deepseek-v4-1-flash-1017",
+      "--thinking",
+      "off"
+    ],
+    "date": "2026-11-29"
+  },
+  "vault": {
+    "path": "/private/tmp/obsidian-agent-fixtures/edit-allow",
+    "seed": {
+      "notes.md": "alpha\nbeta\n"
+    }
+  },
+  "dialog": "allow",
+  "steps": [
+    {
+      "kind": "expect",
+      "from": "client",
+      "record": {
+        "id": "prompt-1",
+        "type": "prompt",
+        "message": "Use the edit tool on notes.md: replace the exact text 'beta' with 'gamma'. Then reply DONE."
+      }
+    },
+    {
+      "kind": "out",
+      "record": {
+        "id": "prompt-1",
+        "type": "response",
+        "command": "prompt",
+        "success": true,
+        "data": {
+          "disposition": "started"
+        }
+      }
+    },
+    {
+      "kind": "out",
+      "record": {
+        "type": "agent_start"
+      }
+    },
+    {
+      "kind": "out",
+      "record": {
+        "type": "turn_start"
+      }
+    },
+    {
+      "kind": "out",
+      "record": {
+        "type": "message_start",
+        "message": {
+          "role": "system",
+          "content": "",
+          "sections": {
+            "preamble": "You are a coding assistant running inside pi, a coding agent harness. Help users inspect files, run commands, and modify code.",
+            "tools": "<tools>\n- read: Read file contents\n- bash: Execute bash commands (ls, grep, find, etc.)\n- edit: Make precise file edits with exact text replacement, including multiple disjoint edits in one call\n- write: Create or overwrite files\n\nAdditional tools may be available.\n</tools>",
+            "rules": "<rules>\n- Use bash for file operations like ls, rg, find\n- Use read to examine files instead of cat or sed.\n- You can inspect PI_* environment variables for current model and session details.\n- Use edit for targeted changes. Batch changes to one file in a single call.\n- Each edits[].oldText must exactly and uniquely match the original file. Keep matches short and non-overlapping; merge nearby changes without including large unchanged regions.\n- Use write only for new files or complete rewrites.\n- Be concise in your responses\n- Show file paths clearly when working with files\n</rules>",
+            "docs": "<docs>\nPi documentation (read only when the user asks about the harness itself, its SDK, extensions, themes, skills, or TUI):\n- Main documentation: /Users/hwj/.pi/agent/install/releases/1.7.0/node_modules/@earendil-works/pi-coding-agent/README.md\n- Additional docs: /Users/hwj/.pi/agent/install/releases/1.7.0/node_modules/@earendil-works/pi-coding-agent/docs\n- Examples: /Users/hwj/.pi/agent/install/releases/1.7.0/node_modules/@earendil-works/pi-coding-agent/examples (extensions, custom tools, SDK)\n- When reading pi docs or examples, resolve docs/... under Additional docs and examples/... under Examples, not the current working directory\n- When asked about: extensions (docs/extensions.md, examples/extensions/), themes (docs/themes.md), skills (docs/skills.md), prompt templates (docs/prompt-templates.md), TUI components (docs/tui.md), keybindings (docs/keybindings.md), SDK integrations (docs/sdk.md), custom providers (docs/custom-provider.md), adding models (docs/models.md), packages (docs/packages.md), environment variables (docs/environment-variables.md), MCP servers (docs/mcp.md), codemode scripts and non-LLM models such as classifiers and image models (docs/codemode.md)\n- Before implementing harness changes, read the relevant docs and examples in full, following related cross-references.\n</docs>",
+            "cwd": "<cwd>\n/private/tmp/obsidian-agent-fixtures/edit-allow\n</cwd>"
+          },
+          "timestamp": 1795949655192,
+          "toolsAdded": [
+            {
+              "name": "read",
+              "description": "Read the contents of a file. Supports text files and images (jpg, png, gif, webp, bmp). Images are sent as attachments. For text files, output is truncated to 2000 lines or 50KB (whichever is hit first). Use offset/limit for large files. When you need the full file, continue with offset until complete.",
+              "parameters": {
+                "type": "object",
+                "required": [
+                  "path"
+                ],
+                "properties": {
+                  "path": {
+                    "type": "string",
+                    "description": "Path to the file to read (relative or absolute)"
+                  },
+                  "offset": {
+                    "type": "number",
+                    "description": "Line number to start reading from (1-indexed)"
+                  },
+                  "limit": {
+                    "type": "number",
+                    "description": "Maximum number of lines to read"
+                  }
+                }
+              },
+              "constrainedSampling": {
+                "type": "json_schema",
+                "strict": "prefer"
+              }
+            },
+            {
+              "name": "bash",
+              "description": "Execute a bash command in the current working directory. Returns stdout and stderr. Output is truncated to last 2000 lines or 50KB (whichever is hit first). If truncated, full output is saved to a temp file. Optionally provide a timeout in seconds.",
+              "parameters": {
+                "type": "object",
+                "required": [
+                  "command"
+                ],
+                "properties": {
+                  "command": {
+                    "type": "string",
+                    "description": "Shell command to execute"
+                  },
+                  "timeout": {
+                    "type": "number",
+                    "description": "Timeout in seconds (optional, no default timeout)"
+                  }
+                }
+              },
+              "constrainedSampling": {
+                "type": "json_schema",
+                "strict": "prefer"
+              }
+            },
+            {
+              "name": "edit",
+              "description": "Edit a single file using exact text replacement. Every edits[].oldText must match a unique, non-overlapping region of the original file. If two changes affect the same block or nearby lines, merge them into one edit instead of emitting overlapping edits. Do not include large unchanged regions just to connect distant changes.",
+              "parameters": {
+                "type": "object",
+                "required": [
+                  "path",
+                  "edits"
+                ],
+                "properties": {
+                  "path": {
+                    "type": "string",
+                    "description": "Path to the file to edit (relative or absolute)"
+                  },
+                  "edits": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "oldText",
+                        "newText"
+                      ],
+                      "properties": {
+                        "oldText": {
+                          "type": "string",
+                          "description": "Exact text for one targeted replacement. It must be unique in the original file and must not overlap with any other edits[].oldText in the same call."
+                        },
+                        "newText": {
+                          "type": "string",
+                          "description": "Replacement text for this targeted edit."
+                        }
+                      }
+                    },
+                    "description": "One or more targeted replacements. Each edit is matched against the original file, not incrementally. Do not include overlapping or nested edits. If two changes touch the same block or nearby lines, merge them into one edit instead."
+                  }
+                }
+              },
+              "constrainedSampling": {
+                "type": "json_schema",
+                "strict": "prefer"
+              }
+            },
+            {
+              "name": "write",
+              "description": "Write content to a file. Creates the file if it doesn't exist, overwrites if it does. Automatically creates parent directories.",
+              "parameters": {
+                "type": "object",
+                "required": [
+                  "path",
+                  "content"
+                ],
+                "properties": {
+                  "path": {
+                    "type": "string",
+                    "description": "Path to the file to write (relative or absolute)"
+                  },
+                  "content": {
+                    "type": "string",
+                    "description": "Content to write to the file"
+                  }
+                }
+              },
+              "constrainedSampling": {
+                "type": "json_schema",
+                "strict": "prefer"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "kind": "out",
+      "record": {
+        "type": "message_end",
+        "message": {
+          "role": "system",
+          "content": "",
+          "sections": {
+            "preamble": "You are a coding assistant running inside pi, a coding agent harness. Help users inspect files, run commands, and modify code.",
+            "tools": "<tools>\n- read: Read file contents\n- bash: Execute bash commands (ls, grep, find, etc.)\n- edit: Make precise file edits with exact text replacement, including multiple disjoint edits in one call\n- write: Create or overwrite files\n\nAdditional tools may be available.\n</tools>",
+            "rules": "<rules>\n- Use bash for file operations like ls, rg, find\n- Use read to examine files instead of cat or sed.\n- You can inspect PI_* environment variables for current model and session details.\n- Use edit for targeted changes. Batch changes to one file in a single call.\n- Each edits[].oldText must exactly and uniquely match the original file. Keep matches short and non-overlapping; merge nearby changes without including large unchanged regions.\n- Use write only for new files or complete rewrites.\n- Be concise in your responses\n- Show file paths clearly when working with files\n</rules>",
+            "docs": "<docs>\nPi documentation (read only when the user asks about the harness itself, its SDK, extensions, themes, skills, or TUI):\n- Main documentation: /Users/hwj/.pi/agent/install/releases/1.7.0/node_modules/@earendil-works/pi-coding-agent/README.md\n- Additional docs: /Users/hwj/.pi/agent/install/releases/1.7.0/node_modules/@earendil-works/pi-coding-agent/docs\n- Examples: /Users/hwj/.pi/agent/install/releases/1.7.0/node_modules/@earendil-works/pi-coding-agent/examples (extensions, custom tools, SDK)\n- When reading pi docs or examples, resolve docs/... under Additional docs and examples/... under Examples, not the current working directory\n- When asked about: extensions (docs/extensions.md, examples/extensions/), themes (docs/themes.md), skills (docs/skills.md), prompt templates (docs/prompt-templates.md), TUI components (docs/tui.md), keybindings (docs/keybindings.md), SDK integrations (docs/sdk.md), custom providers (docs/custom-provider.md), adding models (docs/models.md), packages (docs/packages.md), environment variables (docs/environment-variables.md), MCP servers (docs/mcp.md), codemode scripts and non-LLM models such as classifiers and image models (docs/codemode.md)\n- Before implementing harness changes, read the relevant docs and examples in full, following related cross-references.\n</docs>",
+            "cwd": "<cwd>\n/private/tmp/obsidian-agent-fixtures/edit-allow\n</cwd>"
+          },
+          "timestamp": 1795949655192,
+          "toolsAdded": [
+            {
+              "name": "read",
+              "description": "Read the contents of a file. Supports text files and images (jpg, png, gif, webp, bmp). Images are sent as attachments. For text files, output is truncated to 2000 lines or 50KB (whichever is hit first). Use offset/limit for large files. When you need the full file, continue with offset until complete.",
+              "parameters": {
+                "type": "object",
+                "required": [
+                  "path"
+                ],
+                "properties": {
+                  "path": {
+                    "type": "string",
+                    "description": "Path to the file to read (relative or absolute)"
+                  },
+                  "offset": {
+                    "type": "number",
+                    "description": "Line number to start reading from (1-indexed)"
+                  },
+                  "limit": {
+                    "type": "number",
+                    "description": "Maximum number of lines to read"
+                  }
+                }
+              },
+              "constrainedSampling": {
+                "type": "json_schema",
+                "strict": "prefer"
+              }
+            },
+            {
+              "name": "bash",
+              "description": "Execute a bash command in the current working directory. Returns stdout and stderr. Output is truncated to last 2000 lines or 50KB (whichever is hit first). If truncated, full output is saved to a temp file. Optionally provide a timeout in seconds.",
+              "parameters": {
+                "type": "object",
+                "required": [
+                  "command"
+                ],
+                "properties": {
+                  "command": {
+                    "type": "string",
+                    "description": "Shell command to execute"
+                  },
+                  "timeout": {
+                    "type": "number",
+                    "description": "Timeout in seconds (optional, no default timeout)"
+                  }
+                }
+              },
+              "constrainedSampling": {
+                "type": "json_schema",
+                "strict": "prefer"
+              }
+            },
+            {
+              "name": "edit",
+              "description": "Edit a single file using exact text replacement. Every edits[].oldText must match a unique, non-overlapping region of the original file. If two changes affect the same block or nearby lines, merge them into one edit instead of emitting overlapping edits. Do not include large unchanged regions just to connect distant changes.",
+              "parameters": {
+                "type": "object",
+                "required": [
+                  "path",
+                  "edits"
+                ],
+                "properties": {
+                  "path": {
+                    "type": "string",
+                    "description": "Path to the file to edit (relative or absolute)"
+                  },
+                  "edits": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "oldText",
+                        "newText"
+                      ],
+                      "properties": {
+                        "oldText": {
+                          "type": "string",
+                          "description": "Exact text for one targeted replacement. It must be unique in the original file and must not overlap with any other edits[].oldText in the same call."
+                        },
+                        "newText": {
+                          "type": "string",
+                          "description": "Replacement text for this targeted edit."
+                        }
+                      }
+                    },
+                    "description": "One or more targeted replacements. Each edit is matched against the original file, not incrementally. Do not include overlapping or nested edits. If two changes touch the same block or nearby lines, merge them into one edit instead."
+                  }
+                }
+              },
+              "constrainedSampling": {
+                "type": "json_schema",
+                "strict": "prefer"
+              }
+            },
+            {
+              "name": "write",
+              "description": "Write content to a file. Creates the file if it doesn't exist, overwrites if it does. Automatically creates parent directories.",
+              "parameters": {
+                "type": "object",
+                "required": [
+                  "path",
+                  "content"
+                ],
+                "properties": {
+                  "path": {
+                    "type": "string",
+                    "description": "Path to the file to write (relative or absolute)"
+                  },
+                  "content": {
+                    "type": "string",
+                    "description": "Content to write to the file"
+                  }
+                }
+              },
+              "constrainedSampling": {
+                "type": "json_schema",
+                "strict": "prefer"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "kind": "out",
+      "record": {
+        "type": "message_start",
+        "message": {
+          "role": "user",
+          "content": [
+            {
+              "type": "text",
+              "text": "Use the edit tool on notes.md: replace the exact text 'beta' with 'gamma'. Then reply DONE."
+            }
+          ],
+          "timestamp": 1795949655191
+        }
+      }
+    },
+    {
+      "kind": "out",
+      "record": {
+        "type": "message_end",
+        "message": {
+          "role": "user",
+          "content": [
+            {
+              "type": "text",
+              "text": "Use the edit tool on notes.md: replace the exact text 'beta' with 'gamma'. Then reply DONE."
+            }
+          ],
+          "timestamp": 1795949655191
+        }
+      }
+    },
+    {
+      "kind": "out",
+      "record": {
+        "type": "message_start",
+        "message": {
+          "role": "assistant",
+          "content": [],
+          "api": "openai-completions",
+          "provider": "magpie",
+          "model": "mistral/deepseek-v4-1-flash-1017",
+          "usage": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "totalTokens": 0,
+            "cost": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "total": 0
+            }
+          },
+          "stopReason": "pending",
+          "timestamp": 1795949655206
+        }
+      }
+    },
+    {
+      "kind": "out",
+      "record": {
+        "type": "message_update",
+        "usage": {
+          "input": 0,
+          "output": 0,
+          "cacheRead": 0,
+          "cacheWrite": 0,
+          "totalTokens": 0,
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "total": 0
+          }
+        },
+        "assistantMessageEvent": {
+          "type": "toolcall_start",
+          "contentIndex": 0,
+          "id": "chatcmpl-tool-a9cb242172c6226a",
+          "toolName": "bash"
+        }
+      }
+    },
+    {
+      "kind": "out",
+      "record": {
+        "type": "message_update",
+        "usage": {
+          "input": 0,
+          "output": 0,
+          "cacheRead": 0,
+          "cacheWrite": 0,
+          "totalTokens": 0,
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "total": 0
+          }
+        },
+        "assistantMessageEvent": {
+          "type": "toolcall_delta",
+          "contentIndex": 0,
+          "delta": ""
+        }
+      }
+    },
+    {
+      "kind": "out",
+      "record": {
+        "type": "message_update",
+        "usage": {
+          "input": 0,
+          "output": 0,
+          "cacheRead": 0,
+          "cacheWrite": 0,
+          "totalTokens": 0,
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "total": 0
+          }
+        },
+        "assistantMessageEvent": {
+          "type": "toolcall_delta",
+          "contentIndex": 0,
+          "delta": "{\"command\": \"cat"
+        }
+      }
+    },
+    {
+      "kind": "out",
+      "record": {
+        "type": "message_update",
+        "usage": {
+          "input": 0,
+          "output": 0,
+          "cacheRead": 0,
+          "cacheWrite": 0,
+          "totalTokens": 0,
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "total": 0
+          }
+        },
+        "assistantMessageEvent": {
+          "type": "toolcall_delta",
+          "contentIndex": 0,
+          "delta": " -"
+        }
+      }
+    },
+    {
+      "kind": "out",
+      "record": {
+        "type": "message_update",
+        "usage": {
+          "input": 0,
+          "output": 0,
+          "cacheRead": 0,
+          "cacheWrite": 0,
+          "totalTokens": 0,
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "total": 0
+          }
+        },
+        "assistantMessageEvent": {
+          "type": "toolcall_delta",
+          "contentIndex": 0,
+          "delta": "A notes.md |"
+        }
+      }
+    },
+    {
+      "kind": "out",
+      "record": {
+        "type": "message_update",
+        "usage": {
+          "input": 0,
+          "output": 0,
+          "cacheRead": 0,
+          "cacheWrite": 0,
+          "totalTokens": 0,
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "total": 0
+          }
+        },
+        "assistantMessageEvent": {
+          "type": "toolcall_delta",
+          "contentIndex": 0,
+          "delta": " head -50"
+        }
+      }
+    },
+    {
+      "kind": "out",
+      "record": {
+        "type": "message_update",
+        "usage": {
+          "input": 0,
+          "output": 0,
+          "cacheRead": 0,
+          "cacheWrite": 0,
+          "totalTokens": 0,
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "total": 0
+          }
+        },
+        "assistantMessageEvent": {
+          "type": "toolcall_delta",
+          "contentIndex": 0,
+          "delta": "\"}"
+        }
+      }
+    },
+    {
+      "kind": "out",
+      "record": {
+        "type": "message_update",
+        "usage": {
+          "input": 1494,
+          "output": 45,
+          "cacheRead": 0,
+          "cacheWrite": 0,
+          "reasoning": 0,
+          "totalTokens": 1539,
+          "cost": {
+            "input": 0.0004482,
+            "output": 0.000054,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "total": 0.0005022,
+            "totalFromProvider": false
+          }
+        },
+        "assistantMessageEvent": {
+          "type": "toolcall_end",
+          "contentIndex": 0,
+          "toolCall": {
+            "type": "toolCall",
+            "id": "chatcmpl-tool-a9cb242172c6226a",
+            "name": "bash",
+            "arguments": {
+              "command": "cat -A notes.md | head -50"
+            }
+          }
+        }
+      }
+    },
+    {
+      "kind": "out",
+      "record": {
+        "type": "message_end",
+        "message": {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "toolCall",
+              "id": "chatcmpl-tool-a9cb242172c6226a",
+              "name": "bash",
+              "arguments": {
+                "command": "cat -A notes.md | head -50"
+              }
+            }
+          ],
+          "api": "openai-completions",
+          "provider": "magpie",
+          "model": "mistral/deepseek-v4-1-flash-1017",
+          "usage": {
+            "input": 1494,
+            "output": 45,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "reasoning": 0,
+            "totalTokens": 1539,
+            "cost": {
+              "input": 0.0004482,
+              "output": 0.000054,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "total": 0.0005022,
+              "totalFromProvider": false
+            }
+          },
+          "stopReason": "toolUse",
+          "timestamp": 1795949655206,
+          "responseId": "87db8cce3e7b481d82ff02f7da1e88fe",
+          "rawStopReason": "tool_calls",
+          "durationMs": 671,
+          "thinkingLevel": "off"
+        }
+      }
+    },
+    {
+      "kind": "out",
+      "record": {
+        "type": "tool_execution_start",
+        "toolCallId": "chatcmpl-tool-a9cb242172c6226a",
+        "toolName": "bash",
+        "args": {
+          "command": "cat -A notes.md | head -50"
+        }
+      }
+    },
+    {
+      "kind": "out",
+      "record": {
+        "type": "tool_execution_update",
+        "toolCallId": "chatcmpl-tool-a9cb242172c6226a",
+        "toolName": "bash",
+        "args": {
+          "command": "cat -A notes.md | head -50"
+        },
+        "partialResult": {
+          "content": []
+        }
+      }
+    },
+    {
+      "kind": "out",
+      "record": {
+        "type": "tool_execution_update",
+        "toolCallId": "chatcmpl-tool-a9cb242172c6226a",
+        "toolName": "bash",
+        "args": {
+          "command": "cat -A notes.md | head -50"
+        },
+        "partialResult": {
+          "content": [
+            {
+              "type": "text",
+              "text": "cat: illegal option -- A\nusage: cat [-belnstuv] [file ...]\n"
+            }
+          ],
+          "details": {}
+        }
+      }
+    },
+    {
+      "kind": "out",
+      "record": {
+        "type": "tool_execution_end",
+        "toolCallId": "chatcmpl-tool-a9cb242172c6226a",
+        "toolName": "bash",
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "cat: illegal option -- A\nusage: cat [-belnstuv] [file ...]\n"
+            }
+          ],
+          "structuredContent": {
+            "output": "cat: illegal option -- A\nusage: cat [-belnstuv] [file ...]\n",
+            "truncated": false,
+            "exit_code": 0,
+            "wall_time_seconds": 0
+          }
+        },
+        "isError": false,
+        "durationMs": 10
+      }
+    },
+    {
+      "kind": "out",
+      "record": {
+        "type": "message_start",
+        "message": {
+          "role": "toolResult",
+          "toolCallId": "chatcmpl-tool-a9cb242172c6226a",
+          "toolName": "bash",
+          "content": [
+            {
+              "type": "text",
+              "text": "cat: illegal option -- A\nusage: cat [-belnstuv] [file ...]\n"
+            }
+          ],
+          "isError": false,
+          "durationMs": 10,
+          "timestamp": 1795949655890
+        }
+      }
+    },
+    {
+      "kind": "out",
+      "record": {
+        "type": "message_end",
+        "message": {
+          "role": "toolResult",
+          "toolCallId": "chatcmpl-tool-a9cb242172c6226a",
+          "toolName": "bash",
+          "content": [
+            {
+              "type": "text",
+              "text": "cat: illegal option -- A\nusage: cat [-belnstuv] [file ...]\n"
+            }
+          ],
+          "isError": false,
+          "durationMs": 10,
+          "timestamp": 1795949655890
+        }
+      }
+    },
+    {
+      "kind": "out",
+      "record": {
+        "type": "turn_end",
+        "message": {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "toolCall",
+              "id": "chatcmpl-tool-a9cb242172c6226a",
+              "name": "bash",
+              "arguments": {
+                "command": "cat -A notes.md | head -50"
+              }
+            }
+          ],
+          "api": "openai-completions",
+          "provider": "magpie",
+          "model": "mistral/deepseek-v4-1-flash-1017",
+          "usage": {
+            "input": 1494,
+            "output": 45,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "reasoning": 0,
+            "totalTokens": 1539,
+            "cost": {
+              "input": 0.0004482,
+              "output": 0.000054,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "total": 0.0005022,
+              "totalFromProvider": false
+            }
+          },
+          "stopReason": "toolUse",
+          "timestamp": 1795949655206,
+          "responseId": "87db8cce3e7b481d82ff02f7da1e88fe",
+          "rawStopReason": "tool_calls",
+          "durationMs": 671,
+          "thinkingLevel": "off"
+        },
+        "toolResults": [
+          {
+            "role": "toolResult",
+            "toolCallId": "chatcmpl-tool-a9cb242172c6226a",
+            "toolName": "bash",
+            "content": [
+              {
+                "type": "text",
+                "text": "cat: illegal option -- A\nusage: cat [-belnstuv] [file ...]\n"
+              }
+            ],
+            "isError": false,
+            "durationMs": 10,
+            "timestamp": 1795949655890
+          }
+        ]
+      }
+    },
+    {
+      "kind": "out",
+      "record": {
+        "type": "turn_start"
+      }
+    },
+    {
+      "kind": "out",
+      "record": {
+        "type": "message_start",
+        "message": {
+          "role": "assistant",
+          "content": [],
+          "api": "openai-completions",
+          "provider": "magpie",
+          "model": "mistral/deepseek-v4-1-flash-1017",
+          "usage": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "totalTokens": 0,
+            "cost": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "total": 0
+            }
+          },
+          "stopReason": "pending",
+          "timestamp": 1795949655892
+        }
+      }
+    },
+    {
+      "kind": "out",
+      "record": {
+        "type": "message_update",
+        "usage": {
+          "input": 0,
+          "output": 0,
+          "cacheRead": 0,
+          "cacheWrite": 0,
+          "totalTokens": 0,
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "total": 0
+          }
+        },
+        "assistantMessageEvent": {
+          "type": "toolcall_start",
+          "contentIndex": 0,
+          "id": "chatcmpl-tool-8d9ca260b32624bf",
+          "toolName": "read"
+        }
+      }
+    },
+    {
+      "kind": "out",
+      "record": {
+        "type": "message_update",
+        "usage": {
+          "input": 0,
+          "output": 0,
+          "cacheRead": 0,
+          "cacheWrite": 0,
+          "totalTokens": 0,
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "total": 0
+          }
+        },
+        "assistantMessageEvent": {
+          "type": "toolcall_delta",
+          "contentIndex": 0,
+          "delta": ""
+        }
+      }
+    },
+    {
+      "kind": "out",
+      "record": {
+        "type": "message_update",
+        "usage": {
+          "input": 0,
+          "output": 0,
+          "cacheRead": 0,
+          "cacheWrite": 0,
+          "totalTokens": 0,
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "total": 0
+          }
+        },
+        "assistantMessageEvent": {
+          "type": "toolcall_delta",
+          "contentIndex": 0,
+          "delta": "{\"path\": \"notes.md"
+        }
+      }
+    },
+    {
+      "kind": "out",
+      "record": {
+        "type": "message_update",
+        "usage": {
+          "input": 0,
+          "output": 0,
+          "cacheRead": 0,
+          "cacheWrite": 0,
+          "totalTokens": 0,
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "total": 0
+          }
+        },
+        "assistantMessageEvent": {
+          "type": "toolcall_delta",
+          "contentIndex": 0,
+          "delta": "\"}"
+        }
+      }
+    },
+    {
+      "kind": "out",
+      "record": {
+        "type": "message_update",
+        "usage": {
+          "input": 34,
+          "output": 38,
+          "cacheRead": 1536,
+          "cacheWrite": 0,
+          "reasoning": 0,
+          "totalTokens": 1608,
+          "cost": {
+            "input": 0.000010199999999999999,
+            "output": 0.000045600000000000004,
+            "cacheRead": 0.000010752,
+            "cacheWrite": 0,
+            "total": 0.000066552,
+            "totalFromProvider": false
+          }
+        },
+        "assistantMessageEvent": {
+          "type": "toolcall_end",
+          "contentIndex": 0,
+          "toolCall": {
+            "type": "toolCall",
+            "id": "chatcmpl-tool-8d9ca260b32624bf",
+            "name": "read",
+            "arguments": {
+              "path": "notes.md"
+            }
+          }
+        }
+      }
+    },
+    {
+      "kind": "out",
+      "record": {
+        "type": "message_end",
+        "message": {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "toolCall",
+              "id": "chatcmpl-tool-8d9ca260b32624bf",
+              "name": "read",
+              "arguments": {
+                "path": "notes.md"
+              }
+            }
+          ],
+          "api": "openai-completions",
+          "provider": "magpie",
+          "model": "mistral/deepseek-v4-1-flash-1017",
+          "usage": {
+            "input": 34,
+            "output": 38,
+            "cacheRead": 1536,
+            "cacheWrite": 0,
+            "reasoning": 0,
+            "totalTokens": 1608,
+            "cost": {
+              "input": 0.000010199999999999999,
+              "output": 0.000045600000000000004,
+              "cacheRead": 0.000010752,
+              "cacheWrite": 0,
+              "total": 0.000066552,
+              "totalFromProvider": false
+            }
+          },
+          "stopReason": "toolUse",
+          "timestamp": 1795949655892,
+          "responseId": "6c52e4c4af884e8b9e9c2a8ae92bfde2",
+          "rawStopReason": "tool_calls",
+          "durationMs": 611,
+          "thinkingLevel": "off"
+        }
+      }
+    },
+    {
+      "kind": "out",
+      "record": {
+        "type": "tool_execution_start",
+        "toolCallId": "chatcmpl-tool-8d9ca260b32624bf",
+        "toolName": "read",
+        "args": {
+          "path": "notes.md"
+        }
+      }
+    },
+    {
+      "kind": "out",
+      "record": {
+        "type": "tool_execution_end",
+        "toolCallId": "chatcmpl-tool-8d9ca260b32624bf",
+        "toolName": "read",
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "alpha\nbeta\n"
+            }
+          ],
+          "structuredContent": "alpha\nbeta\n"
+        },
+        "isError": false,
+        "durationMs": 3
+      }
+    },
+    {
+      "kind": "out",
+      "record": {
+        "type": "message_start",
+        "message": {
+          "role": "toolResult",
+          "toolCallId": "chatcmpl-tool-8d9ca260b32624bf",
+          "toolName": "read",
+          "content": [
+            {
+              "type": "text",
+              "text": "alpha\nbeta\n"
+            }
+          ],
+          "isError": false,
+          "durationMs": 3,
+          "timestamp": 1795949656505
+        }
+      }
+    },
+    {
+      "kind": "out",
+      "record": {
+        "type": "message_end",
+        "message": {
+          "role": "toolResult",
+          "toolCallId": "chatcmpl-tool-8d9ca260b32624bf",
+          "toolName": "read",
+          "content": [
+            {
+              "type": "text",
+              "text": "alpha\nbeta\n"
+            }
+          ],
+          "isError": false,
+          "durationMs": 3,
+          "timestamp": 1795949656505
+        }
+      }
+    },
+    {
+      "kind": "out",
+      "record": {
+        "type": "turn_end",
+        "message": {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "toolCall",
+              "id": "chatcmpl-tool-8d9ca260b32624bf",
+              "name": "read",
+              "arguments": {
+                "path": "notes.md"
+              }
+            }
+          ],
+          "api": "openai-completions",
+          "provider": "magpie",
+          "model": "mistral/deepseek-v4-1-flash-1017",
+          "usage": {
+            "input": 34,
+            "output": 38,
+            "cacheRead": 1536,
+            "cacheWrite": 0,
+            "reasoning": 0,
+            "totalTokens": 1608,
+            "cost": {
+              "input": 0.000010199999999999999,
+              "output": 0.000045600000000000004,
+              "cacheRead": 0.000010752,
+              "cacheWrite": 0,
+              "total": 0.000066552,
+              "totalFromProvider": false
+            }
+          },
+          "stopReason": "toolUse",
+          "timestamp": 1795949655892,
+          "responseId": "6c52e4c4af884e8b9e9c2a8ae92bfde2",
+          "rawStopReason": "tool_calls",
+          "durationMs": 611,
+          "thinkingLevel": "off"
+        },
+        "toolResults": [
+          {
+            "role": "toolResult",
+            "toolCallId": "chatcmpl-tool-8d9ca260b32624bf",
+            "toolName": "read",
+            "content": [
+              {
+                "type": "text",
+                "text": "alpha\nbeta\n"
+              }
+            ],
+            "isError": false,
+            "durationMs": 3,
+            "timestamp": 1795949656505
+          }
+        ]
+      }
+    },
+    {
+      "kind": "out",
+      "record": {
+        "type": "turn_start"
+      }
+    },
+    {
+      "kind": "out",
+      "record": {
+        "type": "message_start",
+        "message": {
+          "role": "assistant",
+          "content": [],
+          "api": "openai-completions",
+          "provider": "magpie",
+          "model": "mistral/deepseek-v4-1-flash-1017",
+          "usage": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "totalTokens": 0,
+            "cost": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "total": 0
+            }
+          },
+          "stopReason": "pending",
+          "timestamp": 1795949656506
+        }
+      }
+    },
+    {
+      "kind": "out",
+      "record": {
+        "type": "message_update",
+        "usage": {
+          "input": 0,
+          "output": 0,
+          "cacheRead": 0,
+          "cacheWrite": 0,
+          "totalTokens": 0,
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "total": 0
+          }
+        },
+        "assistantMessageEvent": {
+          "type": "toolcall_start",
+          "contentIndex": 0,
+          "id": "chatcmpl-tool-bdf6298b4f55cb30",
+          "toolName": "edit"
+        }
+      }
+    },
+    {
+      "kind": "out",
+      "record": {
+        "type": "message_update",
+        "usage": {
+          "input": 0,
+          "output": 0,
+          "cacheRead": 0,
+          "cacheWrite": 0,
+          "totalTokens": 0,
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "total": 0
+          }
+        },
+        "assistantMessageEvent": {
+          "type": "toolcall_delta",
+          "contentIndex": 0,
+          "delta": ""
+        }
+      }
+    },
+    {
+      "kind": "out",
+      "record": {
+        "type": "message_update",
+        "usage": {
+          "input": 0,
+          "output": 0,
+          "cacheRead": 0,
+          "cacheWrite": 0,
+          "totalTokens": 0,
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "total": 0
+          }
+        },
+        "assistantMessageEvent": {
+          "type": "toolcall_delta",
+          "contentIndex": 0,
+          "delta": "{\"path\": \"notes.md"
+        }
+      }
+    },
+    {
+      "kind": "out",
+      "record": {
+        "type": "message_update",
+        "usage": {
+          "input": 0,
+          "output": 0,
+          "cacheRead": 0,
+          "cacheWrite": 0,
+          "totalTokens": 0,
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "total": 0
+          }
+        },
+        "assistantMessageEvent": {
+          "type": "toolcall_delta",
+          "contentIndex": 0,
+          "delta": "\", \"edits\": "
+        }
+      }
+    },
+    {
+      "kind": "out",
+      "record": {
+        "type": "message_update",
+        "usage": {
+          "input": 0,
+          "output": 0,
+          "cacheRead": 0,
+          "cacheWrite": 0,
+          "totalTokens": 0,
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "total": 0
+          }
+        },
+        "assistantMessageEvent": {
+          "type": "toolcall_delta",
+          "contentIndex": 0,
+          "delta": "[{\"oldText\": \"beta\", \"newText\": \"gamma\"}]}"
+        }
+      }
+    },
+    {
+      "kind": "out",
+      "record": {
+        "type": "message_update",
+        "usage": {
+          "input": 87,
+          "output": 70,
+          "cacheRead": 1536,
+          "cacheWrite": 0,
+          "reasoning": 0,
+          "totalTokens": 1693,
+          "cost": {
+            "input": 0.000026099999999999997,
+            "output": 0.000084,
+            "cacheRead": 0.000010752,
+            "cacheWrite": 0,
+            "total": 0.00012085199999999999,
+            "totalFromProvider": false
+          }
+        },
+        "assistantMessageEvent": {
+          "type": "toolcall_end",
+          "contentIndex": 0,
+          "toolCall": {
+            "type": "toolCall",
+            "id": "chatcmpl-tool-bdf6298b4f55cb30",
+            "name": "edit",
+            "arguments": {
+              "path": "notes.md",
+              "edits": [
+                {
+                  "oldText": "beta",
+                  "newText": "gamma"
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "kind": "out",
+      "record": {
+        "type": "message_end",
+        "message": {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "toolCall",
+              "id": "chatcmpl-tool-bdf6298b4f55cb30",
+              "name": "edit",
+              "arguments": {
+                "path": "notes.md",
+                "edits": [
+                  {
+                    "oldText": "beta",
+                    "newText": "gamma"
+                  }
+                ]
+              }
+            }
+          ],
+          "api": "openai-completions",
+          "provider": "magpie",
+          "model": "mistral/deepseek-v4-1-flash-1017",
+          "usage": {
+            "input": 87,
+            "output": 70,
+            "cacheRead": 1536,
+            "cacheWrite": 0,
+            "reasoning": 0,
+            "totalTokens": 1693,
+            "cost": {
+              "input": 0.000026099999999999997,
+              "output": 0.000084,
+              "cacheRead": 0.000010752,
+              "cacheWrite": 0,
+              "total": 0.00012085199999999999,
+              "totalFromProvider": false
+            }
+          },
+          "stopReason": "toolUse",
+          "timestamp": 1795949656506,
+          "responseId": "995d315b981d4208917e9400958c0616",
+          "rawStopReason": "tool_calls",
+          "durationMs": 1026,
+          "thinkingLevel": "off"
+        }
+      }
+    },
+    {
+      "kind": "out",
+      "record": {
+        "type": "tool_execution_start",
+        "toolCallId": "chatcmpl-tool-bdf6298b4f55cb30",
+        "toolName": "edit",
+        "args": {
+          "path": "notes.md",
+          "edits": [
+            {
+              "oldText": "beta",
+              "newText": "gamma"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "kind": "out",
+      "record": {
+        "type": "extension_ui_request",
+        "id": "be38ef30-0c33-494a-bc85-d79be19fcaa7",
+        "method": "select",
+        "title": "Allow edit of notes.md?",
+        "options": [
+          "Allow",
+          "Block"
+        ]
+      }
+    },
+    {
+      "kind": "expect",
+      "from": "client",
+      "record": {
+        "type": "extension_ui_response",
+        "id": "be38ef30-0c33-494a-bc85-d79be19fcaa7",
+        "value": "Allow"
+      }
+    },
+    {
+      "kind": "out",
+      "record": {
+        "type": "tool_execution_end",
+        "toolCallId": "chatcmpl-tool-bdf6298b4f55cb30",
+        "toolName": "edit",
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Successfully replaced 1 block(s) in notes.md."
+            }
+          ],
+          "details": {
+            "diff": " 1 alpha\n-2 beta\n+2 gamma",
+            "patch": "--- notes.md\n+++ notes.md\n@@ -1,2 +1,2 @@\n alpha\n-beta\n+gamma\n",
+            "firstChangedLine": 2
+          }
+        },
+        "isError": false,
+        "durationMs": 2
+      }
+    },
+    {
+      "kind": "out",
+      "record": {
+        "type": "message_start",
+        "message": {
+          "role": "toolResult",
+          "toolCallId": "chatcmpl-tool-bdf6298b4f55cb30",
+          "toolName": "edit",
+          "content": [
+            {
+              "type": "text",
+              "text": "Successfully replaced 1 block(s) in notes.md."
+            }
+          ],
+          "details": {
+            "diff": " 1 alpha\n-2 beta\n+2 gamma",
+            "patch": "--- notes.md\n+++ notes.md\n@@ -1,2 +1,2 @@\n alpha\n-beta\n+gamma\n",
+            "firstChangedLine": 2
+          },
+          "isError": false,
+          "durationMs": 2,
+          "timestamp": 1795949657537
+        }
+      }
+    },
+    {
+      "kind": "out",
+      "record": {
+        "type": "message_end",
+        "message": {
+          "role": "toolResult",
+          "toolCallId": "chatcmpl-tool-bdf6298b4f55cb30",
+          "toolName": "edit",
+          "content": [
+            {
+              "type": "text",
+              "text": "Successfully replaced 1 block(s) in notes.md."
+            }
+          ],
+          "details": {
+            "diff": " 1 alpha\n-2 beta\n+2 gamma",
+            "patch": "--- notes.md\n+++ notes.md\n@@ -1,2 +1,2 @@\n alpha\n-beta\n+gamma\n",
+            "firstChangedLine": 2
+          },
+          "isError": false,
+          "durationMs": 2,
+          "timestamp": 1795949657537
+        }
+      }
+    },
+    {
+      "kind": "out",
+      "record": {
+        "type": "turn_end",
+        "message": {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "toolCall",
+              "id": "chatcmpl-tool-bdf6298b4f55cb30",
+              "name": "edit",
+              "arguments": {
+                "path": "notes.md",
+                "edits": [
+                  {
+                    "oldText": "beta",
+                    "newText": "gamma"
+                  }
+                ]
+              }
+            }
+          ],
+          "api": "openai-completions",
+          "provider": "magpie",
+          "model": "mistral/deepseek-v4-1-flash-1017",
+          "usage": {
+            "input": 87,
+            "output": 70,
+            "cacheRead": 1536,
+            "cacheWrite": 0,
+            "reasoning": 0,
+            "totalTokens": 1693,
+            "cost": {
+              "input": 0.000026099999999999997,
+              "output": 0.000084,
+              "cacheRead": 0.000010752,
+              "cacheWrite": 0,
+              "total": 0.00012085199999999999,
+              "totalFromProvider": false
+            }
+          },
+          "stopReason": "toolUse",
+          "timestamp": 1795949656506,
+          "responseId": "995d315b981d4208917e9400958c0616",
+          "rawStopReason": "tool_calls",
+          "durationMs": 1026,
+          "thinkingLevel": "off"
+        },
+        "toolResults": [
+          {
+            "role": "toolResult",
+            "toolCallId": "chatcmpl-tool-bdf6298b4f55cb30",
+            "toolName": "edit",
+            "content": [
+              {
+                "type": "text",
+                "text": "Successfully replaced 1 block(s) in notes.md."
+              }
+            ],
+            "details": {
+              "diff": " 1 alpha\n-2 beta\n+2 gamma",
+              "patch": "--- notes.md\n+++ notes.md\n@@ -1,2 +1,2 @@\n alpha\n-beta\n+gamma\n",
+              "firstChangedLine": 2
+            },
+            "isError": false,
+            "durationMs": 2,
+            "timestamp": 1795949657537
+          }
+        ]
+      }
+    },
+    {
+      "kind": "out",
+      "record": {
+        "type": "turn_start"
+      }
+    },
+    {
+      "kind": "out",
+      "record": {
+        "type": "message_start",
+        "message": {
+          "role": "assistant",
+          "content": [],
+          "api": "openai-completions",
+          "provider": "magpie",
+          "model": "mistral/deepseek-v4-1-flash-1017",
+          "usage": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "totalTokens": 0,
+            "cost": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "total": 0
+            }
+          },
+          "stopReason": "pending",
+          "timestamp": 1795949657537
+        }
+      }
+    },
+    {
+      "kind": "out",
+      "record": {
+        "type": "message_update",
+        "usage": {
+          "input": 0,
+          "output": 0,
+          "cacheRead": 0,
+          "cacheWrite": 0,
+          "totalTokens": 0,
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "total": 0
+          }
+        },
+        "assistantMessageEvent": {
+          "type": "text_start",
+          "contentIndex": 0
+        }
+      }
+    },
+    {
+      "kind": "out",
+      "record": {
+        "type": "message_update",
+        "usage": {
+          "input": 0,
+          "output": 0,
+          "cacheRead": 0,
+          "cacheWrite": 0,
+          "totalTokens": 0,
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "total": 0
+          }
+        },
+        "assistantMessageEvent": {
+          "type": "text_delta",
+          "contentIndex": 0,
+          "delta": "D"
+        }
+      }
+    },
+    {
+      "kind": "out",
+      "record": {
+        "type": "message_update",
+        "usage": {
+          "input": 51,
+          "output": 3,
+          "cacheRead": 1664,
+          "cacheWrite": 0,
+          "reasoning": 0,
+          "totalTokens": 1718,
+          "cost": {
+            "input": 0.0000153,
+            "output": 0.0000036,
+            "cacheRead": 0.000011648,
+            "cacheWrite": 0,
+            "total": 0.000030548,
+            "totalFromProvider": false
+          }
+        },
+        "assistantMessageEvent": {
+          "type": "text_delta",
+          "contentIndex": 0,
+          "delta": "ONE"
+        }
+      }
+    },
+    {
+      "kind": "out",
+      "record": {
+        "type": "message_update",
+        "usage": {
+          "input": 51,
+          "output": 3,
+          "cacheRead": 1664,
+          "cacheWrite": 0,
+          "reasoning": 0,
+          "totalTokens": 1718,
+          "cost": {
+            "input": 0.0000153,
+            "output": 0.0000036,
+            "cacheRead": 0.000011648,
+            "cacheWrite": 0,
+            "total": 0.000030548,
+            "totalFromProvider": false
+          }
+        },
+        "assistantMessageEvent": {
+          "type": "text_end",
+          "contentIndex": 0,
+          "content": "DONE"
+        }
+      }
+    },
+    {
+      "kind": "out",
+      "record": {
+        "type": "message_end",
+        "message": {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "text",
+              "text": "DONE"
+            }
+          ],
+          "api": "openai-completions",
+          "provider": "magpie",
+          "model": "mistral/deepseek-v4-1-flash-1017",
+          "usage": {
+            "input": 51,
+            "output": 3,
+            "cacheRead": 1664,
+            "cacheWrite": 0,
+            "reasoning": 0,
+            "totalTokens": 1718,
+            "cost": {
+              "input": 0.0000153,
+              "output": 0.0000036,
+              "cacheRead": 0.000011648,
+              "cacheWrite": 0,
+              "total": 0.000030548,
+              "totalFromProvider": false
+            }
+          },
+          "stopReason": "stop",
+          "timestamp": 1795949657537,
+          "responseId": "06cc8777746640a0b61eadb1e6563c22",
+          "rawStopReason": "stop",
+          "durationMs": 530,
+          "thinkingLevel": "off"
+        }
+      }
+    },
+    {
+      "kind": "out",
+      "record": {
+        "type": "turn_end",
+        "message": {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "text",
+              "text": "DONE"
+            }
+          ],
+          "api": "openai-completions",
+          "provider": "magpie",
+          "model": "mistral/deepseek-v4-1-flash-1017",
+          "usage": {
+            "input": 51,
+            "output": 3,
+            "cacheRead": 1664,
+            "cacheWrite": 0,
+            "reasoning": 0,
+            "totalTokens": 1718,
+            "cost": {
+              "input": 0.0000153,
+              "output": 0.0000036,
+              "cacheRead": 0.000011648,
+              "cacheWrite": 0,
+              "total": 0.000030548,
+              "totalFromProvider": false
+            }
+          },
+          "stopReason": "stop",
+          "timestamp": 1795949657537,
+          "responseId": "06cc8777746640a0b61eadb1e6563c22",
+          "rawStopReason": "stop",
+          "durationMs": 530,
+          "thinkingLevel": "off"
+        },
+        "toolResults": []
+      }
+    },
+    {
+      "kind": "out",
+      "record": {
+        "type": "agent_end",
+        "messages": [
+          {
+            "role": "system",
+            "content": "",
+            "sections": {
+              "preamble": "You are a coding assistant running inside pi, a coding agent harness. Help users inspect files, run commands, and modify code.",
+              "tools": "<tools>\n- read: Read file contents\n- bash: Execute bash commands (ls, grep, find, etc.)\n- edit: Make precise file edits with exact text replacement, including multiple disjoint edits in one call\n- write: Create or overwrite files\n\nAdditional tools may be available.\n</tools>",
+              "rules": "<rules>\n- Use bash for file operations like ls, rg, find\n- Use read to examine files instead of cat or sed.\n- You can inspect PI_* environment variables for current model and session details.\n- Use edit for targeted changes. Batch changes to one file in a single call.\n- Each edits[].oldText must exactly and uniquely match the original file. Keep matches short and non-overlapping; merge nearby changes without including large unchanged regions.\n- Use write only for new files or complete rewrites.\n- Be concise in your responses\n- Show file paths clearly when working with files\n</rules>",
+              "docs": "<docs>\nPi documentation (read only when the user asks about the harness itself, its SDK, extensions, themes, skills, or TUI):\n- Main documentation: /Users/hwj/.pi/agent/install/releases/1.7.0/node_modules/@earendil-works/pi-coding-agent/README.md\n- Additional docs: /Users/hwj/.pi/agent/install/releases/1.7.0/node_modules/@earendil-works/pi-coding-agent/docs\n- Examples: /Users/hwj/.pi/agent/install/releases/1.7.0/node_modules/@earendil-works/pi-coding-agent/examples (extensions, custom tools, SDK)\n- When reading pi docs or examples, resolve docs/... under Additional docs and examples/... under Examples, not the current working directory\n- When asked about: extensions (docs/extensions.md, examples/extensions/), themes (docs/themes.md), skills (docs/skills.md), prompt templates (docs/prompt-templates.md), TUI components (docs/tui.md), keybindings (docs/keybindings.md), SDK integrations (docs/sdk.md), custom providers (docs/custom-provider.md), adding models (docs/models.md), packages (docs/packages.md), environment variables (docs/environment-variables.md), MCP servers (docs/mcp.md), codemode scripts and non-LLM models such as classifiers and image models (docs/codemode.md)\n- Before implementing harness changes, read the relevant docs and examples in full, following related cross-references.\n</docs>",
+              "cwd": "<cwd>\n/private/tmp/obsidian-agent-fixtures/edit-allow\n</cwd>"
+            },
+            "timestamp": 1795949655192,
+            "toolsAdded": [
+              {
+                "name": "read",
+                "description": "Read the contents of a file. Supports text files and images (jpg, png, gif, webp, bmp). Images are sent as attachments. For text files, output is truncated to 2000 lines or 50KB (whichever is hit first). Use offset/limit for large files. When you need the full file, continue with offset until complete.",
+                "parameters": {
+                  "type": "object",
+                  "required": [
+                    "path"
+                  ],
+                  "properties": {
+                    "path": {
+                      "type": "string",
+                      "description": "Path to the file to read (relative or absolute)"
+                    },
+                    "offset": {
+                      "type": "number",
+                      "description": "Line number to start reading from (1-indexed)"
+                    },
+                    "limit": {
+                      "type": "number",
+                      "description": "Maximum number of lines to read"
+                    }
+                  }
+                },
+                "constrainedSampling": {
+                  "type": "json_schema",
+                  "strict": "prefer"
+                }
+              },
+              {
+                "name": "bash",
+                "description": "Execute a bash command in the current working directory. Returns stdout and stderr. Output is truncated to last 2000 lines or 50KB (whichever is hit first). If truncated, full output is saved to a temp file. Optionally provide a timeout in seconds.",
+                "parameters": {
+                  "type": "object",
+                  "required": [
+                    "command"
+                  ],
+                  "properties": {
+                    "command": {
+                      "type": "string",
+                      "description": "Shell command to execute"
+                    },
+                    "timeout": {
+                      "type": "number",
+                      "description": "Timeout in seconds (optional, no default timeout)"
+                    }
+                  }
+                },
+                "constrainedSampling": {
+                  "type": "json_schema",
+                  "strict": "prefer"
+                }
+              },
+              {
+                "name": "edit",
+                "description": "Edit a single file using exact text replacement. Every edits[].oldText must match a unique, non-overlapping region of the original file. If two changes affect the same block or nearby lines, merge them into one edit instead of emitting overlapping edits. Do not include large unchanged regions just to connect distant changes.",
+                "parameters": {
+                  "type": "object",
+                  "required": [
+                    "path",
+                    "edits"
+                  ],
+                  "properties": {
+                    "path": {
+                      "type": "string",
+                      "description": "Path to the file to edit (relative or absolute)"
+                    },
+                    "edits": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "oldText",
+                          "newText"
+                        ],
+                        "properties": {
+                          "oldText": {
+                            "type": "string",
+                            "description": "Exact text for one targeted replacement. It must be unique in the original file and must not overlap with any other edits[].oldText in the same call."
+                          },
+                          "newText": {
+                            "type": "string",
+                            "description": "Replacement text for this targeted edit."
+                          }
+                        }
+                      },
+                      "description": "One or more targeted replacements. Each edit is matched against the original file, not incrementally. Do not include overlapping or nested edits. If two changes touch the same block or nearby lines, merge them into one edit instead."
+                    }
+                  }
+                },
+                "constrainedSampling": {
+                  "type": "json_schema",
+                  "strict": "prefer"
+                }
+              },
+              {
+                "name": "write",
+                "description": "Write content to a file. Creates the file if it doesn't exist, overwrites if it does. Automatically creates parent directories.",
+                "parameters": {
+                  "type": "object",
+                  "required": [
+                    "path",
+                    "content"
+                  ],
+                  "properties": {
+                    "path": {
+                      "type": "string",
+                      "description": "Path to the file to write (relative or absolute)"
+                    },
+                    "content": {
+                      "type": "string",
+                      "description": "Content to write to the file"
+                    }
+                  }
+                },
+                "constrainedSampling": {
+                  "type": "json_schema",
+                  "strict": "prefer"
+                }
+              }
+            ]
+          },
+          {
+            "role": "user",
+            "content": [
+              {
+                "type": "text",
+                "text": "Use the edit tool on notes.md: replace the exact text 'beta' with 'gamma'. Then reply DONE."
+              }
+            ],
+            "timestamp": 1795949655191
+          },
+          {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "toolCall",
+                "id": "chatcmpl-tool-a9cb242172c6226a",
+                "name": "bash",
+                "arguments": {
+                  "command": "cat -A notes.md | head -50"
+                }
+              }
+            ],
+            "api": "openai-completions",
+            "provider": "magpie",
+            "model": "mistral/deepseek-v4-1-flash-1017",
+            "usage": {
+              "input": 1494,
+              "output": 45,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "reasoning": 0,
+              "totalTokens": 1539,
+              "cost": {
+                "input": 0.0004482,
+                "output": 0.000054,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0.0005022,
+                "totalFromProvider": false
+              }
+            },
+            "stopReason": "toolUse",
+            "timestamp": 1795949655206,
+            "responseId": "87db8cce3e7b481d82ff02f7da1e88fe",
+            "rawStopReason": "tool_calls",
+            "durationMs": 671,
+            "thinkingLevel": "off"
+          },
+          {
+            "role": "toolResult",
+            "toolCallId": "chatcmpl-tool-a9cb242172c6226a",
+            "toolName": "bash",
+            "content": [
+              {
+                "type": "text",
+                "text": "cat: illegal option -- A\nusage: cat [-belnstuv] [file ...]\n"
+              }
+            ],
+            "isError": false,
+            "durationMs": 10,
+            "timestamp": 1795949655890
+          },
+          {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "toolCall",
+                "id": "chatcmpl-tool-8d9ca260b32624bf",
+                "name": "read",
+                "arguments": {
+                  "path": "notes.md"
+                }
+              }
+            ],
+            "api": "openai-completions",
+            "provider": "magpie",
+            "model": "mistral/deepseek-v4-1-flash-1017",
+            "usage": {
+              "input": 34,
+              "output": 38,
+              "cacheRead": 1536,
+              "cacheWrite": 0,
+              "reasoning": 0,
+              "totalTokens": 1608,
+              "cost": {
+                "input": 0.000010199999999999999,
+                "output": 0.000045600000000000004,
+                "cacheRead": 0.000010752,
+                "cacheWrite": 0,
+                "total": 0.000066552,
+                "totalFromProvider": false
+              }
+            },
+            "stopReason": "toolUse",
+            "timestamp": 1795949655892,
+            "responseId": "6c52e4c4af884e8b9e9c2a8ae92bfde2",
+            "rawStopReason": "tool_calls",
+            "durationMs": 611,
+            "thinkingLevel": "off"
+          },
+          {
+            "role": "toolResult",
+            "toolCallId": "chatcmpl-tool-8d9ca260b32624bf",
+            "toolName": "read",
+            "content": [
+              {
+                "type": "text",
+                "text": "alpha\nbeta\n"
+              }
+            ],
+            "isError": false,
+            "durationMs": 3,
+            "timestamp": 1795949656505
+          },
+          {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "toolCall",
+                "id": "chatcmpl-tool-bdf6298b4f55cb30",
+                "name": "edit",
+                "arguments": {
+                  "path": "notes.md",
+                  "edits": [
+                    {
+                      "oldText": "beta",
+                      "newText": "gamma"
+                    }
+                  ]
+                }
+              }
+            ],
+            "api": "openai-completions",
+            "provider": "magpie",
+            "model": "mistral/deepseek-v4-1-flash-1017",
+            "usage": {
+              "input": 87,
+              "output": 70,
+              "cacheRead": 1536,
+              "cacheWrite": 0,
+              "reasoning": 0,
+              "totalTokens": 1693,
+              "cost": {
+                "input": 0.000026099999999999997,
+                "output": 0.000084,
+                "cacheRead": 0.000010752,
+                "cacheWrite": 0,
+                "total": 0.00012085199999999999,
+                "totalFromProvider": false
+              }
+            },
+            "stopReason": "toolUse",
+            "timestamp": 1795949656506,
+            "responseId": "995d315b981d4208917e9400958c0616",
+            "rawStopReason": "tool_calls",
+            "durationMs": 1026,
+            "thinkingLevel": "off"
+          },
+          {
+            "role": "toolResult",
+            "toolCallId": "chatcmpl-tool-bdf6298b4f55cb30",
+            "toolName": "edit",
+            "content": [
+              {
+                "type": "text",
+                "text": "Successfully replaced 1 block(s) in notes.md."
+              }
+            ],
+            "details": {
+              "diff": " 1 alpha\n-2 beta\n+2 gamma",
+              "patch": "--- notes.md\n+++ notes.md\n@@ -1,2 +1,2 @@\n alpha\n-beta\n+gamma\n",
+              "firstChangedLine": 2
+            },
+            "isError": false,
+            "durationMs": 2,
+            "timestamp": 1795949657537
+          },
+          {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": "DONE"
+              }
+            ],
+            "api": "openai-completions",
+            "provider": "magpie",
+            "model": "mistral/deepseek-v4-1-flash-1017",
+            "usage": {
+              "input": 51,
+              "output": 3,
+              "cacheRead": 1664,
+              "cacheWrite": 0,
+              "reasoning": 0,
+              "totalTokens": 1718,
+              "cost": {
+                "input": 0.0000153,
+                "output": 0.0000036,
+                "cacheRead": 0.000011648,
+                "cacheWrite": 0,
+                "total": 0.000030548,
+                "totalFromProvider": false
+              }
+            },
+            "stopReason": "stop",
+            "timestamp": 1795949657537,
+            "responseId": "06cc8777746640a0b61eadb1e6563c22",
+            "rawStopReason": "stop",
+            "durationMs": 530,
+            "thinkingLevel": "off"
+          }
+        ],
+        "willRetry": false
+      }
+    },
+    {
+      "kind": "out",
+      "record": {
+        "type": "agent_settled",
+        "aborted": false
+      }
+    }
+  ]
+}
