@@ -168,14 +168,20 @@ export async function runSelfTest({ schema, fixtureNames, fixturesDir, translate
 
   for (const [type, pattern] of Object.entries(MUST_BE_IGNORED)) {
     if (!(type in ignored)) {
-      failures.push(`expected "${type}" to be classified as ignored, got ${JSON.stringify(translationKind(translate, type))}`);
+      const why = types.has(type)
+        ? `it is classified as ${JSON.stringify(translationKind(translate, type))}`
+        : "no captured fixture contains it";
+      failures.push(`expected "${type}" to be classified as ignored, but ${why}`);
     } else if (!pattern.test(ignored[type])) {
       failures.push(`the ignore reason for "${type}" does not cite its justification: ${ignored[type]}`);
     }
   }
   for (const [type, pattern] of Object.entries(HANDLED_BY_SESSION)) {
     if (!(type in handled)) {
-      failures.push(`expected "${type}" to be classified as handled by the session, got ${JSON.stringify(translationKind(translate, type))}`);
+      const why = types.has(type)
+        ? `it is classified as ${JSON.stringify(translationKind(translate, type))}`
+        : "no captured fixture contains it";
+      failures.push(`expected "${type}" to be classified as handled by the session, but ${why}`);
     } else if (!pattern.test(handled[type])) {
       failures.push(`the handled-elsewhere reason for "${type}" does not say who handles it: ${handled[type]}`);
     }

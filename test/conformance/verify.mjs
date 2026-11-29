@@ -368,9 +368,11 @@ async function main() {
 
   // First prove the oracle can fail and that every captured pi record type is
   // classified on purpose; a green replay with a blind validator means nothing.
+  // Coverage is a property of the whole captured corpus, not of whichever
+  // fixtures this invocation replays.
   const selftest = await runSelfTest({
     schema,
-    fixtureNames: names,
+    fixtureNames: fixtureNames([]),
     fixturesDir,
     translateEntry,
   });
