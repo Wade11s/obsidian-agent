@@ -29,6 +29,7 @@ import { Readable, Writable } from "node:stream";
 import * as acp from "@agentclientprotocol/sdk/experimental/v2";
 import { createAcpTap, loadAcpSchema, assertResponse } from "./tap.mjs";
 import { EXPECTATIONS } from "./expectations.mjs";
+import { runSelfTest } from "./selftest.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(here, "../..");
@@ -308,9 +309,32 @@ async function main() {
   }
   const schema = await loadAcpSchema();
   const names = fixtureNames(process.argv.slice(2));
+  const translateEntry = join(repoRoot, "packages/pi-adapter/dist/translate.js");
+  if (!existsSync(translateEntry)) {
+    err(`missing ${translateEntry} — run "npm run build:pi-adapter" first`);
+    process.exit(1);
+  }
   out(`ACP conformance replay (${names.length} fixture${names.length === 1 ? "" : "s"})`);
   out(`  adapter ${adapterEntry}`);
   out(`  schema  ${schema.schemaDir}`);
+
+  // First prove the oracle can fail and that every captured pi record type is
+  // classified on purpose; a green replay with a blind validator means nothing.
+  const selftest = await runSelfTest({
+    schema,
+    fixtureNames: names,
+    fixturesDir,
+    translateEntry,
+  });
+  if (selftest.failures.length === 0) {
+    out(
+      `\nPASS oracle self-test — rejects unknown variants, ${Object.keys(selftest.ignored).length} pi record types ignored on purpose, ${Object.keys(selftest.handled).length} handled by the session`,
+    );
+  } else {
+    err("\nFAIL oracle self-test");
+    for (const failure of selftest.failures) err(`  - ${failure}`);
+    process.exit(1);
+  }
 
   let failed = 0;
   for (const name of names) {

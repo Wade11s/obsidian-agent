@@ -22,8 +22,100 @@ import { pathToFileURL } from "node:url";
 import { dirname, join } from "node:path";
 import { existsSync } from "node:fs";
 import { Transform } from "node:stream";
+import { isAbsolute } from "node:path";
 
 const require = createRequire(import.meta.url);
+
+/**
+ * What THIS adapter is allowed to emit, which is deliberately narrower than
+ * what ACP permits.
+ *
+ * ACP's extensible unions accept custom tags and custom `string` values for
+ * statuses and stop reasons by design (that is what `UnknownVariant` is for), so
+ * the generated schema cannot catch a misspelled status — it is a legal custom
+ * variant there. The oracle's job for this repository is the smaller claim: the
+ * adapter never emits a variant, status, kind, or stop reason outside this set
+ * without someone editing this list on purpose.
+ */
+const EMITTABLE_SESSION_UPDATES = new Set([
+  "agent_message_chunk",
+  "agent_thought_chunk",
+  "user_message",
+  "state_update",
+  "tool_call_update",
+]);
+const EMITTABLE_STATES = new Set(["running", "idle"]);
+const EMITTABLE_STOP_REASONS = new Set([
+  "end_turn",
+  "max_tokens",
+  "max_turn_requests",
+  "refusal",
+  "cancelled",
+  "error",
+]);
+const EMITTABLE_TOOL_STATUSES = new Set(["pending", "in_progress", "completed", "failed", "cancelled"]);
+const EMITTABLE_TOOL_KINDS = new Set([
+  "read",
+  "edit",
+  "delete",
+  "move",
+  "search",
+  "execute",
+  "think",
+  "fetch",
+  "switch_mode",
+  "other",
+]);
+
+/** Checks the emission contract above; returns human-readable reasons. */
+export function emissionContractViolations(update) {
+  const problems = [];
+  const tag = update?.sessionUpdate;
+  if (!EMITTABLE_SESSION_UPDATES.has(tag)) {
+    problems.push(`sessionUpdate ${JSON.stringify(tag)} is not in this adapter's emission set`);
+    return problems;
+  }
+
+  if (tag === "state_update") {
+    if (!EMITTABLE_STATES.has(update.state)) {
+      problems.push(`state ${JSON.stringify(update.state)} is not one this adapter emits`);
+    }
+    if (update.state === "idle" && update.stopReason != null && !EMITTABLE_STOP_REASONS.has(update.stopReason)) {
+      problems.push(`stopReason ${JSON.stringify(update.stopReason)} is not one this adapter emits`);
+    }
+  }
+
+  if (tag === "tool_call_update") {
+    if (update.status != null && !EMITTABLE_TOOL_STATUSES.has(update.status)) {
+      problems.push(`tool status ${JSON.stringify(update.status)} is not one this adapter emits`);
+    }
+    if (update.kind != null && !EMITTABLE_TOOL_KINDS.has(update.kind)) {
+      problems.push(`tool kind ${JSON.stringify(update.kind)} is not one this adapter emits`);
+    }
+    for (const item of update.content ?? []) {
+      if (item?.type !== "diff") continue;
+      const changes = item.changes ?? [];
+      if (changes.length === 0) {
+        problems.push("a diff content item has no changes[]");
+        continue;
+      }
+      for (const change of changes) {
+        if (typeof change?.path !== "string" || !isAbsolute(change.path)) {
+          problems.push(`diff change path ${JSON.stringify(change?.path)} is not absolute`);
+        }
+      }
+      if (item.patch != null) {
+        if (item.patch.format !== "git_patch") {
+          problems.push(`diff patch format ${JSON.stringify(item.patch.format)} is not git_patch`);
+        }
+        if (typeof item.patch.text !== "string" || item.patch.text.length === 0) {
+          problems.push("diff patch text is empty");
+        }
+      }
+    }
+  }
+  return problems;
+}
 
 export async function loadAcpSchema() {
   const entry = require.resolve("@agentclientprotocol/sdk/experimental/v2");
@@ -43,36 +135,31 @@ export async function loadAcpSchema() {
   return { schemaDir, zod, guards };
 }
 
-/** Every known-variant guard the SDK generates for `SessionUpdate`. */
+/**
+ * Every known-variant guard the SDK generates for `SessionUpdate`.
+ *
+ * `isCustom` is excluded on purpose: it is true exactly when the discriminant is
+ * *not* a known variant, which is the condition this validator exists to catch.
+ */
 function sessionUpdateGuards(guards) {
   return Object.entries(guards.SessionUpdate)
-    .filter(([name, value]) => name.startsWith("is") && typeof value === "function")
+    .filter(([name, value]) => name.startsWith("is") && name !== "isCustom" && typeof value === "function")
     .map(([name, fn]) => [name, fn]);
 }
 
 /**
- * Reads JSONL off the adapter's stdout, validates it, and passes every byte on
- * unchanged so the real ACP client still receives it.
+ * The validator itself, usable without a stream so the oracle's own teeth can
+ * be tested (`test/conformance/selftest.mjs`).
  */
-export function createAcpTap({ zod, guards, onRecord }) {
+export function createAcpValidator({ zod, guards }) {
   const updateGuards = sessionUpdateGuards(guards);
   const violations = [];
-  const records = [];
-  let buffer = "";
-  let pending = "";
 
   const fail = (kind, detail, raw) => {
     violations.push({ kind, detail, raw });
   };
 
-  const validateLine = (line) => {
-    let message;
-    try {
-      message = JSON.parse(line);
-    } catch (error) {
-      fail("unparseable-line", String(error), line);
-      return null;
-    }
+  const validateMessage = (message, line = JSON.stringify(message)) => {
     if (message?.jsonrpc !== "2.0") {
       fail("missing-jsonrpc-envelope", "expected jsonrpc:'2.0'", line);
     }
@@ -82,8 +169,6 @@ export function createAcpTap({ zod, guards, onRecord }) {
       if (message.error) {
         fail("adapter-error-response", JSON.stringify(message.error), line);
       }
-      records.push({ direction: "response", message });
-      onRecord?.({ direction: "response", message });
       return message;
     }
 
@@ -109,6 +194,9 @@ export function createAcpTap({ zod, guards, onRecord }) {
       } else if (matched.length > 1) {
         fail("ambiguous-session-update-variant", matched.map(([name]) => name).join(","), line);
       }
+      for (const problem of emissionContractViolations(update)) {
+        fail("emission-contract", problem, line);
+      }
     } else if (message.method === "session/request_permission") {
       const parsed = zod.zRequestPermissionRequest.safeParse(message.params);
       if (!parsed.success) fail("zod-rejected-permission-request", formatIssues(parsed.error), line);
@@ -117,8 +205,34 @@ export function createAcpTap({ zod, guards, onRecord }) {
       fail("unexpected-adapter-method", String(message.method), line);
     }
 
-    records.push({ direction: "inbound", message });
-    onRecord?.({ direction: "inbound", message });
+    return message;
+  };
+
+  return { validateMessage, violations };
+}
+
+/**
+ * Reads JSONL off the adapter's stdout, validates it, and passes every byte on
+ * unchanged so the real ACP client still receives it.
+ */
+export function createAcpTap({ zod, guards, onRecord }) {
+  const validator = createAcpValidator({ zod, guards });
+  const violations = validator.violations;
+  const records = [];
+  let buffer = "";
+  let pending = "";
+
+  const validateLine = (line) => {
+    let message;
+    try {
+      message = JSON.parse(line);
+    } catch (error) {
+      violations.push({ kind: "unparseable-line", detail: String(error), raw: line });
+      return null;
+    }
+    validator.validateMessage(message, line);
+    records.push({ direction: message.method === undefined ? "response" : "inbound", message });
+    onRecord?.({ direction: message.method === undefined ? "response" : "inbound", message });
     return message;
   };
 

@@ -190,6 +190,48 @@ export class PiRpcClient extends EventEmitter {
     });
   }
 
+  /**
+   * Writes one raw record with no correlation id.
+   *
+   * `extension_ui_response` is the only such record: it answers a dialog by the
+   * id pi chose, and pi explicitly does not reply to it with a `response`
+   * (docs/rpc.md: "An `extension_ui_response` uses the ID supplied by its
+   * `extension_ui_request`. It does not produce a normal command response.").
+   * Failures go to stderr: a dialog that cannot be answered must not crash a
+   * session that still has other work to report.
+   */
+  writeRaw(record: AnyRecord): void {
+    if (!this.child.stdin.writable) {
+      process.stderr.write(
+        `[pi-rpc] dropped ${String(record["type"])} for a pi process that is no longer running\n`,
+      );
+      return;
+    }
+    this.child.stdin.write(`${JSON.stringify(record)}\n`, (error) => {
+      if (error) process.stderr.write(`[pi-rpc] write failed: ${String(error)}\n`);
+    });
+  }
+
+  /**
+   * Resolves `true` when the child exits within `timeoutMs`, `false` otherwise.
+   * Used by `PiSession.close()` to decide whether the shutdown needs a SIGKILL
+   * escalation; stdin EOF only closes the write side (ADR 0003, M4).
+   */
+  waitForExit(timeoutMs: number): Promise<boolean> {
+    if (this.child.exitCode !== null || this.child.signalCode !== null) return Promise.resolve(true);
+    return new Promise<boolean>((resolve) => {
+      const timer = setTimeout(() => {
+        this.child.off("exit", onExit);
+        resolve(false);
+      }, timeoutMs);
+      const onExit = () => {
+        clearTimeout(timer);
+        resolve(true);
+      };
+      this.child.once("exit", onExit);
+    });
+  }
+
   /** Closes stdin to request an orderly shutdown; does not forcibly kill. */
   async requestShutdown(): Promise<void> {
     await new Promise<void>((resolve) => this.child.stdin.end(() => resolve()));

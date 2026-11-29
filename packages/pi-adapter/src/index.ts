@@ -4,8 +4,8 @@
  *
  * The Obsidian plugin spawns THIS process as if it were an ACP v2 agent
  * talking ACP over stdio. Internally, each ACP session spawns its own
- * `pi --mode rpc --no-session` child and translates between the two
- * protocols (see session.ts, translate.ts, pi-rpc-client.ts).
+ * `pi --mode rpc --no-session` child and translates between the two protocols
+ * (see session.ts, translate.ts, pi-rpc-client.ts).
  *
  * Usage: obsidian-agent-pi-adapter [--pi-bin <path>] [-- <extra pi args>]
  */
@@ -34,15 +34,15 @@ async function main(): Promise<void> {
   const app = acp.agent({});
   const sessions = new Map<string, PiSession>();
 
-  app.onRequest(acp.methods.agent.initialize, async (ctx) => {
-    // TODO: verify `ctx.params` is the right accessor for `InitializeRequest`
-    // (assumed by symmetry with the client-side context shape) against
-    // dist/v2/stable/bindings.d.ts lines ~603-635 before first real run.
+  app.onRequest(acp.methods.agent.initialize, async () => {
     return {
       protocolVersion: 2,
       info: { name: "obsidian-agent-pi-adapter", title: "Pi (via obsidian-agent)", version: "0.0.1" },
       capabilities: {
         session: {
+          // Text prompts are the only prompt content this adapter forwards to
+          // pi (`promptBlocksToPiMessage`); no image/audio/resource capability
+          // is advertised because none is translated.
           prompt: {},
         },
       },
@@ -56,10 +56,7 @@ async function main(): Promise<void> {
       piArgs,
       cwd: params.cwd,
       onUpdate: (update) => {
-        // TODO: verify `ctx.client` is the AgentContext for notifying back
-        // to the client (assumed by symmetry with ClientHandlerContext's
-        // `agent: ClientContext` field) against bindings.d.ts lines 603-622.
-        void ctx.client
+        void connection.client
           .notify(acp.methods.client.session.update, {
             sessionId: session.sessionId,
             update,
@@ -68,6 +65,12 @@ async function main(): Promise<void> {
             process.stderr.write(`[pi-adapter] failed to send session/update: ${String(error)}\n`);
           });
       },
+      requestPermission: (request) =>
+        // `connection.client` is the connection-level AgentContext (bindings.d.ts
+        // "AgentConnection.client: Context for calling client-side ACP methods").
+        // A per-request ctx would be scoped to whichever request happened to be
+        // in flight when pi opened a dialog.
+        connection.client.request(acp.methods.client.session.requestPermission, request),
     });
     sessions.set(session.sessionId, session);
     return { sessionId: session.sessionId } satisfies acp.NewSessionResponse;
@@ -79,13 +82,29 @@ async function main(): Promise<void> {
     if (!session) {
       throw Object.assign(new Error(`Unknown session: ${params.sessionId}`), { code: -32602 });
     }
+    // Resolves when pi accepted the prompt; the turn's end is reported as an
+    // idle `state_update` (ACP's PromptResponse only carries the inserted
+    // user-message id — see types.gen.d.ts PromptResponse).
     const messageId = await session.prompt(params);
     return { messageId } satisfies acp.PromptResponse;
   });
 
+  app.onRequest(acp.methods.agent.session.close, async (ctx) => {
+    const params = ctx.params as acp.CloseSessionRequest;
+    const session = sessions.get(params.sessionId);
+    if (!session) {
+      // ACP asks agents to treat an unknown session as success for close
+      // (bindings.d.ts ClientContext.request: closing is idempotent).
+      return {} satisfies acp.CloseSessionResponse;
+    }
+    sessions.delete(params.sessionId);
+    await session.close();
+    return {} satisfies acp.CloseSessionResponse;
+  });
+
   // `session/cancel` is a NOTIFICATION, not a request (see
   // AgentNotificationHandlersByMethod in the SDK's bindings.d.ts) — the
-  // Client does not wait for a response, and the Agent reports the actual
+  // client does not wait for a response, and the agent reports the actual
   // cancellation outcome asynchronously via `session/update`.
   app.onNotification(acp.methods.agent.session.cancel, async (ctx) => {
     const params = ctx.params as acp.CancelSessionNotification;
@@ -100,12 +119,25 @@ async function main(): Promise<void> {
     Writable.toWeb(process.stdout) as WritableStream<Uint8Array>,
     Readable.toWeb(process.stdin) as ReadableStream<Uint8Array>,
   );
-  app.connect(stream);
+  const connection = app.connect(stream);
 
-  process.on("SIGTERM", () => {
-    for (const session of sessions.values()) session.kill();
+  // The plugin went away (or unloaded). Nothing can ever arrive for these
+  // sessions again, so stop each pi child; leaving them behind is the leak this
+  // adapter exists to avoid.
+  void connection.closed.then(() => stopAll("connection closed"));
+
+  let stopping = false;
+  const stopAll = async (why: string): Promise<void> => {
+    if (stopping) return;
+    stopping = true;
+    process.stderr.write(`[pi-adapter] ${why}: stopping ${sessions.size} session(s)\n`);
+    await Promise.all([...sessions.values()].map((session) => session.close().catch(() => undefined)));
+    sessions.clear();
     process.exit(0);
-  });
+  };
+
+  process.on("SIGTERM", () => void stopAll("SIGTERM"));
+  process.on("SIGINT", () => void stopAll("SIGINT"));
 }
 
 main().catch((error: unknown) => {

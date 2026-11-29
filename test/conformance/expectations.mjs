@@ -123,8 +123,12 @@ export const EXPECTATIONS = {
       if (diff.changes?.[0]?.path !== path(context.vaultPath, "note.md")) {
         failures.push(`diff path was ${String(diff.changes?.[0]?.path)}, expected ${path(context.vaultPath, "note.md")}`);
       }
-      if (!diff.patch?.text?.includes("+hello from pi")) {
-        failures.push("diff patch text does not contain the written line");
+      // DECISIONS.md 2026-11-29 #2: a write reports changes[] with no patch
+      // text, because pi's write result carries no diff. This asserts the
+      // decision instead of the absent data, so a future change that starts
+      // synthesising a patch has to update the decision too.
+      if (diff.patch != null) {
+        failures.push(`write reported patch text ${JSON.stringify(diff.patch).slice(0, 120)}, but DECISIONS 2026-11-29 #2 chose changes-only`);
       }
     }
     return failures;

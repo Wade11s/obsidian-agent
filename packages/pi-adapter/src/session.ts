@@ -1,24 +1,34 @@
 /**
- * One ACP session, backed by one spawned `pi --mode rpc --no-session`
- * process. Pi's RPC mode has no concept of multiple concurrent sessions
- * inside one process, so the mapping is 1:1 — `session/new` spawns a fresh
- * Pi process, `session/close` (or the connection closing) kills it.
+ * One ACP session, backed by one spawned `pi --mode rpc --no-session` process.
+ * Pi's RPC mode has no concept of multiple concurrent sessions inside one
+ * process, so the mapping is 1:1 — `session/new` spawns a fresh Pi process,
+ * `session/close` (or the connection closing) stops it.
  */
 import { randomUUID } from "node:crypto";
+import { existsSync } from "node:fs";
 import type * as acp from "@agentclientprotocol/sdk/experimental/v2";
 import { PiRpcClient } from "./pi-rpc-client.js";
-import { errorStateUpdate, idleStateUpdate, promptBlocksToPiMessage, runningStateUpdate, translatePiEvent } from "./translate.js";
-
-/** Timeout for the `abort` RPC command; see H3 in the Phase 1 review (ADR 0002). */
-const CANCEL_RPC_TIMEOUT_MS = 3000;
+import {
+  PiSessionTranslator,
+  errorStateUpdate,
+  idleStateUpdate,
+  promptBlocksToPiMessage,
+  runningStateUpdate,
+  type Translation,
+} from "./translate.js";
 
 /**
- * Grace period after `cancel()` during which `activeMessageId`/`promptInFlight`
- * are kept as-is instead of being cleared immediately, to absorb residual
- * `message_update` events Pi may still emit for the cancelled generation.
- * See H-1 in the Phase 1 second review (ADR 0003 follow-up).
+ * A cap on waiting for pi to confirm `abort`.
+ *
+ * `docs/rpc-commands.md` §abort: "Abort the current operation and wait for the
+ * session to become idle before responding." So the normal path is a wait, not
+ * a guess (ADR 0004 §1). If the cap expires, pi is still working; this adapter
+ * says so on stderr instead of pretending the turn stopped.
  */
-const CANCEL_GRACE_MS = 5000;
+const ABORT_CONFIRM_TIMEOUT_MS = 30_000;
+
+/** How long `close()` waits for pi to exit after stdin EOF before SIGKILL. */
+const SHUTDOWN_TIMEOUT_MS = 5_000;
 
 export interface PiSessionOptions {
   piBin: string;
@@ -27,97 +37,203 @@ export interface PiSessionOptions {
   env?: Record<string, string>;
   /** Called with every ACP update this session produces, for the adapter to forward via `session/update`. */
   onUpdate: (update: acp.SessionUpdate) => void;
+  /**
+   * Forwards a pi dialog to the ACP client as `session/request_permission`.
+   * Injected by index.ts so this class never touches the ACP connection.
+   */
+  requestPermission: (request: acp.RequestPermissionRequest) => Promise<acp.RequestPermissionResponse>;
 }
 
 export class PiSession {
   readonly sessionId: string;
   private readonly rpc: PiRpcClient;
-  /** Current in-flight assistant message, if a prompt is streaming. */
-  private activeMessageId: string | null = null;
+  private readonly translator: PiSessionTranslator;
   /** `idempotencyKey` -> `messageId` already inserted, per ACP's retry rule. */
   private readonly seenIdempotencyKeys = new Map<string, string>();
   /**
-   * True while a prompt is in flight (between `prompt()` being called and
-   * the matching `agent_settled`). Pi's RPC mode has no concept of
-   * concurrent prompts within one process, and without this guard a second
-   * `prompt()` call would silently reassign `activeMessageId`, causing the
-   * FIRST message's remaining streamed deltas to be misattributed to the
-   * SECOND message (data corruption in the chat transcript, not just a UI
-   * glitch — see H2 in the Phase 1 review, ADR 0002).
+   * Prompts waiting for the current one to settle.
+   *
+   * ACP's cancellation contract (SDK `acp.d.ts`, `session/cancel`):
+   * "A prompt sent after `session/cancel` is not rejected because the
+   * cancellation is in progress. The agent inserts it, or holds it until the
+   * cancelled work reported `idle`." So a prompt that arrives while pi is busy
+   * is queued, never rejected: the user message is inserted immediately and its
+   * pi command follows the settle. `session/prompt`'s response only reports the
+   * inserted message id (`PromptResponse.messageId`), not the end of the turn.
    */
+  private readonly queue: Array<{ message: string; messageId: string }> = [];
+  /** True between dispatching a prompt command and pi's matching `agent_settled`. */
   private promptInFlight = false;
   /** True once the underlying Pi process has exited; blocks further use. */
   private dead = false;
-  /**
-   * Set by `cancel()` as a safety valve (H-1, Phase 1 second review): Pi's
-   * `abort` does not guarantee the generation currently streaming actually
-   * stops, so residual `message_update` events for it can keep arriving
-   * after `cancel()` returns. Rather than clearing `activeMessageId` right
-   * away — which would let those residual deltas get misattributed to
-   * whatever prompt the user sends next (the same class of transcript
-   * corruption H2 fixed for the "two overlapping prompt() calls" case,
-   * just reached via cancel()+reprompt instead) — `promptInFlight` stays
-   * true until the real `agent_settled` for the cancelled generation
-   * arrives, so any residual deltas keep landing on the now-finished
-   * (cancelled) message instead of a new one. This timer is the fallback
-   * if `agent_settled` never comes.
-   */
-  private cancelGraceTimer: ReturnType<typeof setTimeout> | null = null;
+  /** True between `close()`/`kill()` and the child's exit: the exit is expected. */
+  private closing = false;
 
   constructor(private readonly options: PiSessionOptions) {
     this.sessionId = randomUUID();
+    this.translator = new PiSessionTranslator(
+      options.cwd,
+      (update) => this.options.onUpdate(update),
+      () => randomUUID(),
+      (path) => existsSync(path),
+    );
     this.rpc = new PiRpcClient({
       piBin: options.piBin,
       extraArgs: options.piArgs,
       cwd: options.cwd,
       env: options.env,
     });
-    this.rpc.on("event", (record: Record<string, unknown>) => this.onPiEvent(record));
+    this.rpc.on("event", (record: Record<string, unknown>) => this.onPiRecord(record));
     this.rpc.on("stderr", (chunk: string) => {
-      // TODO: surface this somewhere other than the adapter's own stderr
-      // once there's a logging/notice channel back to the client.
+      // TODO: surface this through a client-facing log channel once one exists
+      // (ACP has `notice`, which the MVP does not use). stdout is the protocol.
       process.stderr.write(`[pi-adapter:${this.sessionId}] ${chunk}`);
     });
-    // H4 (ADR 0002): without this, a Pi process that crashes or is killed
-    // mid-stream never produces `agent_settled`, so the ACP session would
-    // stay stuck reporting "running" forever with no way for the client to
-    // know the underlying work died. Report it as an error-stopped idle
-    // state instead, and mark the session dead so further prompt()/cancel()
-    // calls fail fast rather than writing to a closed child process.
     this.rpc.on("exit", ({ code, signal }: { code: number | null; signal: NodeJS.Signals | null }) => {
       if (this.dead) return;
       this.dead = true;
       this.promptInFlight = false;
-      this.activeMessageId = null;
-      this.clearCancelGraceTimer();
+      this.queue.length = 0;
+      this.translator.reset();
+      if (this.closing) return;
+      // Without this, a pi that crashes mid-stream never produces
+      // `agent_settled`, so the ACP session would report "running" forever.
       this.options.onUpdate(
         errorStateUpdate(`Pi process exited unexpectedly (code=${code}, signal=${signal})`),
       );
     });
   }
 
-  private onPiEvent(record: Record<string, unknown>): void {
-    const update = translatePiEvent(record, this.activeMessageId);
-    if (update) this.options.onUpdate(update);
-    if (record["type"] === "agent_settled") {
-      this.activeMessageId = null;
-      this.promptInFlight = false;
-      this.clearCancelGraceTimer();
+  private onPiRecord(record: Record<string, unknown>): void {
+    if (record["type"] === "extension_ui_request") {
+      void this.onExtensionUiRequest(record).catch((error: unknown) => {
+        process.stderr.write(
+          `[pi-adapter:${this.sessionId}] permission bridge failed: ${String(error)}\n`,
+        );
+      });
+      return;
     }
-  }
 
-  private clearCancelGraceTimer(): void {
-    if (this.cancelGraceTimer) {
-      clearTimeout(this.cancelGraceTimer);
-      this.cancelGraceTimer = null;
+    const translation: Translation = this.translator.handle(record);
+    if (translation.kind === "update") {
+      this.options.onUpdate(translation.update);
+    }
+    if (translation.kind === "unknown") {
+      // Not fatal for the live session — a newer pi may emit records this
+      // adapter predates — but loud, and the conformance run fails on it.
+      process.stderr.write(
+        `[pi-adapter:${this.sessionId}] unknown pi RPC record type: ${String(record["type"])}\n`,
+      );
+    }
+
+    if (record["type"] === "agent_settled") {
+      this.promptInFlight = false;
+      this.translator.reset();
+      this.options.onUpdate(idleStateUpdate(record["aborted"] === true ? "cancelled" : undefined));
+      this.startNextQueuedPrompt();
     }
   }
 
   /**
-   * Sends one ACP prompt to Pi. Returns the `messageId` to echo back in the
-   * `PromptResponse` — generated here since Pi's RPC `prompt` command does
-   * not hand one back; Pi's own `idempotencyKey` is not used because Pi has
-   * no concept of it, so retries are de-duplicated at this layer instead.
+   * Bridges one pi dialog to ACP `session/request_permission` and writes the
+   * answer back as `extension_ui_response`.
+   *
+   * pi's dialog methods block until the response arrives
+   * (`docs/rpc-extension-ui.md` §Requests from Pi), so the whole permission
+   * round trip is: pi tool_call hook → `select` → this method → ACP request →
+   * user's modal → response → pi's extension → the tool runs or is blocked.
+   */
+  private async onExtensionUiRequest(record: Record<string, unknown>): Promise<void> {
+    const id = String(record["id"]);
+    const method = String(record["method"]);
+
+    if (method !== "select" && method !== "confirm" && method !== "input" && method !== "editor") {
+      // Fire-and-forget methods (notify/setStatus/setWidget/setTitle/
+      // set_editor_text) never get a response, and the MVP has no channel to
+      // show them. Ignoring them is the documented behaviour.
+      return;
+    }
+
+    if (method === "input" || method === "editor") {
+      // ACP models free-text input as elicitation, which this adapter does not
+      // implement. Answer cancelled so pi's dialog resolves instead of blocking
+      // until its own timeout, and say why.
+      process.stderr.write(
+        `[pi-adapter:${this.sessionId}] dialog method "${method}" is not supported; answering cancelled\n`,
+      );
+      this.rpc.writeRaw({ type: "extension_ui_response", id, cancelled: true });
+      return;
+    }
+
+    const subject = this.translator.permissionSubject();
+    const labels = asStringArray(record["options"]);
+    const options = method === "confirm" ? confirmOptions() : selectOptions(labels);
+    const title =
+      typeof record["title"] === "string" && record["title"] ? record["title"] : "Allow this tool call?";
+    const description = typeof record["message"] === "string" ? record["message"] : undefined;
+
+    const request: acp.RequestPermissionRequest = {
+      sessionId: this.sessionId,
+      title,
+      ...(description ? { description } : {}),
+      ...(subject ? { subject: { type: "tool_call", toolCall: subject } } : {}),
+      options,
+    };
+
+    const response = await this.options.requestPermission(request);
+    const outcome = response.outcome;
+
+    if (outcome.outcome !== "selected") {
+      this.rpc.writeRaw({ type: "extension_ui_response", id, cancelled: true });
+      this.deny(subject?.toolCallId ?? null);
+      return;
+    }
+
+    const chosen = options.find((option) => option.optionId === outcome.optionId);
+    if (!chosen) {
+      // The client sent an optionId this request never offered; ACP says that
+      // means "not approved" (SDK acp.d.ts, session/cancel section).
+      this.rpc.writeRaw({ type: "extension_ui_response", id, cancelled: true });
+      this.deny(subject?.toolCallId ?? null);
+      return;
+    }
+
+    if (method === "confirm") {
+      const confirmed = chosen.kind.startsWith("allow");
+      this.rpc.writeRaw({ type: "extension_ui_response", id, confirmed });
+      if (!confirmed) this.deny(subject?.toolCallId ?? null);
+      else this.approve(subject?.toolCallId ?? null);
+      return;
+    }
+
+    // pi matches a select answer by value against the options it offered, so
+    // answer with that label, recovered from the option id rather than from the
+    // name a client could have rewritten for display.
+    const index = Number(chosen.optionId.replace("option-", ""));
+    const value = labels[index] ?? chosen.name;
+    this.rpc.writeRaw({ type: "extension_ui_response", id, value });
+    if (chosen.kind.startsWith("reject")) this.deny(subject?.toolCallId ?? null);
+    else this.approve(subject?.toolCallId ?? null);
+  }
+
+  private approve(toolCallId: string | null): void {
+    if (!toolCallId) return;
+    this.options.onUpdate({
+      sessionUpdate: "tool_call_update",
+      toolCallId,
+      status: "in_progress",
+    } satisfies acp.SessionUpdate);
+  }
+
+  private deny(toolCallId: string | null): void {
+    const update = this.translator.deny(toolCallId);
+    if (update) this.options.onUpdate(update);
+  }
+
+  /**
+   * Sends one ACP prompt to Pi and returns the `messageId` echoed in the
+   * `PromptResponse`. Generated here: pi's RPC `prompt` command hands none
+   * back, and ACP's retry rule is de-duplicated at this layer instead.
    */
   async prompt(request: acp.PromptRequest): Promise<string> {
     if (this.dead) throw new Error("Pi process for this session has exited; cannot accept a new prompt");
@@ -127,98 +243,121 @@ export class PiSession {
       if (existing) return existing;
     }
 
-    // H2 (ADR 0002): refuse a second prompt while one is still streaming,
-    // rather than silently reassigning `activeMessageId` underneath it. The
-    // caller (pi-adapter's `session/prompt` handler) surfaces this as an
-    // ACP error; the ACP v2 UI layer is expected to disable sending while
-    // `state_update` reports "running" so this should be rare in practice.
-    if (this.promptInFlight) {
-      throw new Error("A prompt is already in flight for this session; wait for it to finish or cancel it first");
-    }
-
     const messageId = randomUUID();
-    this.activeMessageId = messageId;
-    this.promptInFlight = true;
     if (request.idempotencyKey) this.seenIdempotencyKeys.set(request.idempotencyKey, messageId);
+    const message = promptBlocksToPiMessage(request.prompt);
+    this.translator.userMessage(messageId, message);
 
-    this.options.onUpdate(runningStateUpdate());
-    const text = promptBlocksToPiMessage(request.prompt);
-    try {
-      await this.rpc.send({ type: "prompt", message: text });
-    } catch (error) {
-      // The `prompt` command itself failed to reach Pi (e.g. process already
-      // dead) — don't leave the session stuck thinking a prompt is in flight.
-      this.promptInFlight = false;
-      this.activeMessageId = null;
-      throw error;
+    if (this.promptInFlight) {
+      this.queue.push({ message, messageId });
+      return messageId;
     }
+
+    await this.dispatch(message);
     return messageId;
   }
 
-  async cancel(): Promise<void> {
-    // L-2 (Phase 1 second review): the process is already gone and its exit
-    // handler already reported a (more informative) error state — sending
-    // `abort` to a dead child and re-announcing idle here would just be
-    // redundant noise.
-    if (this.dead) return;
-
-    // H3 (ADR 0002): whether Pi's RPC `abort` command is request/response or
-    // fire-and-forget is unconfirmed (no accessible docs/rpc.md to verify
-    // against in this adapter package). A bounded timeout means a missing
-    // response can't hang ACP's own cancellation contract, which expects a
-    // prompt idle update regardless of what Pi's RPC layer does under the
-    // hood.
+  private async dispatch(message: string): Promise<void> {
+    this.promptInFlight = true;
+    this.options.onUpdate(runningStateUpdate());
     try {
-      await this.rpc.send({ type: "abort" }, CANCEL_RPC_TIMEOUT_MS);
+      await this.rpc.send({ type: "prompt", message });
     } catch (error) {
-      process.stderr.write(
-        `[pi-adapter:${this.sessionId}] abort command did not complete cleanly: ${String(error)}\n`,
-      );
-    }
-
-    // H-1 (Phase 1 second review): Pi's `abort` does NOT guarantee the
-    // generation currently streaming actually stops — residual
-    // `message_update` events for the cancelled generation can still
-    // arrive after this point. Previously this method cleared
-    // `activeMessageId`/`promptInFlight` immediately, which meant: if the
-    // user used the chat view's new Stop button and immediately sent a new
-    // prompt (its intended use), any residual deltas from the cancelled
-    // generation would land on the NEW message instead of being dropped —
-    // the same transcript-corruption class H2 fixed for overlapping
-    // `prompt()` calls, reached through a different door.
-    //
-    // Fix: keep `activeMessageId`/`promptInFlight` as they were through a
-    // short grace period. Any residual deltas during that window still
-    // land on the cancelled message (which the client already treated as
-    // finished — ACP's idempotent-snapshot rule makes extra, unseen
-    // content on an already-"idle" message harmless) rather than a new
-    // one, and a second `prompt()` during the window is correctly rejected
-    // by the existing H2 guard instead of corrupting a new message. The
-    // grace period ends as soon as the real `agent_settled` arrives
-    // (clearing the timer early in `onPiEvent`), or after
-    // `CANCEL_GRACE_MS` if Pi never settles at all.
-    this.clearCancelGraceTimer();
-    this.cancelGraceTimer = setTimeout(() => {
-      this.cancelGraceTimer = null;
       this.promptInFlight = false;
-      this.activeMessageId = null;
-    }, CANCEL_GRACE_MS);
-
-    // ACP's own cancellation contract expects an idle update promptly
-    // regardless of what Pi's RPC layer does under the hood; the later real
-    // `agent_settled` will emit a second idle update with no stop reason,
-    // which is a safe no-op patch per ACP's idempotent-snapshot rule.
-    this.options.onUpdate(idleStateUpdate("cancelled"));
+      this.options.onUpdate(errorStateUpdate(`Could not send the prompt to pi: ${String(error)}`));
+      throw error;
+    }
   }
 
-  async close(): Promise<void> {
-    this.clearCancelGraceTimer();
+  private startNextQueuedPrompt(): void {
+    const next = this.queue.shift();
+    if (!next || this.dead) return;
+    void this.dispatch(next.message).catch((error: unknown) => {
+      process.stderr.write(
+        `[pi-adapter:${this.sessionId}] queued prompt ${next.messageId} failed: ${String(error)}\n`,
+      );
+    });
+  }
+
+  /**
+   * Asks pi to abort. The idle update is emitted when pi reports
+   * `agent_settled` with `aborted: true`, not here: `abort` answers only once
+   * the session is idle (`docs/rpc-commands.md` §abort), so any idle update
+   * emitted before that would be a claim about a state we have not observed.
+   */
+  async cancel(): Promise<void> {
     if (this.dead) return;
+
+    try {
+      await this.rpc.send({ type: "abort" }, ABORT_CONFIRM_TIMEOUT_MS);
+      if (this.promptInFlight) {
+        // pi is idle per the abort response but never sent `agent_settled`:
+        // stop reporting "running" rather than leaving the client stuck.
+        this.promptInFlight = false;
+        this.translator.reset();
+        this.options.onUpdate(idleStateUpdate("cancelled"));
+        this.startNextQueuedPrompt();
+      }
+    } catch (error) {
+      process.stderr.write(
+        `[pi-adapter:${this.sessionId}] abort was not confirmed by pi: ${String(error)}; the turn may still be running\n`,
+      );
+    }
+  }
+
+  /** Stops the session: stdin EOF first, SIGKILL only if pi does not exit. */
+  async close(): Promise<void> {
+    if (this.dead) return;
+    this.closing = true;
+    this.queue.length = 0;
+    const exited = this.rpc.waitForExit(SHUTDOWN_TIMEOUT_MS);
     await this.rpc.requestShutdown();
+    if (!(await exited)) {
+      process.stderr.write(
+        `[pi-adapter:${this.sessionId}] pi did not exit within ${SHUTDOWN_TIMEOUT_MS}ms of stdin EOF; sending SIGKILL\n`,
+      );
+      this.rpc.kill("SIGKILL");
+    }
   }
 
   kill(): void {
-    this.clearCancelGraceTimer();
+    this.closing = true;
     this.rpc.kill();
   }
+}
+
+/** ACP options for a pi `select` dialog, one per pi option. */
+export function selectOptions(labels: string[]): acp.PermissionOption[] {
+  return labels.map((label, index) => ({
+    optionId: `option-${index}`,
+    name: label,
+    kind: permissionKind(label),
+  }));
+}
+
+/** ACP options for a pi `confirm` dialog. */
+export function confirmOptions(): acp.PermissionOption[] {
+  return [
+    { optionId: "confirm", name: "Allow", kind: "allow_once" },
+    { optionId: "reject", name: "Deny", kind: "reject_once" },
+  ];
+}
+
+/**
+ * How a pi select label maps to ACP's permission kinds.
+ *
+ * The kind is what a client uses to colour and order the choice, so it has to
+ * describe the label. Labels that announce neither allow nor reject semantics
+ * (a select offering arbitrary choices) keep a custom `_`-prefixed kind, which
+ * ACP reserves for exactly this: the client shows the label and no client-side
+ * meaning is invented.
+ */
+export function permissionKind(label: string): string {
+  if (/^(allow|approve|accept|yes|ok)\b/i.test(label)) return "allow_once";
+  if (/^(block|deny|reject|no|cancel)\b/i.test(label)) return "reject_once";
+  return "_choice";
+}
+
+function asStringArray(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
 }
